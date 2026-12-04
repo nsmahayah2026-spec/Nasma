@@ -1,0 +1,53 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --nesma-sage: #8faf9a;
+    --nesma-dark-green: #355c4a;
+    --nesma-cream: #f7f3ea;
+    --nesma-beige: #e8ddcc;
+    --nesma-text: #26332d;
+  }
+
+  body {
+    font-family: 'Tajawal', sans-serif;
+    background-color: #f7f3ea;
+    color: #26332d;
+    @apply antialiased selection:bg-[#8FAF9A]/30 selection:text-[#26332D] dark:bg-[#121815] dark:text-[#E8EDE9] dark:selection:bg-[#355C4A] dark:selection:text-white;
+  }
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fadeIn {
+    animation: none;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #26332d !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}

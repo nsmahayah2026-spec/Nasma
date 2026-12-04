@@ -1,0 +1,627 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapSuperAdmin() {
+      return isSignedIn() && request.auth.token.email == 's.samah.ees@gmail.com';
+    }
+
+    function staffRoleDocExists() {
+      return exists(/databases/$(database)/documents/staff_roles/$(request.auth.uid));
+    }
+
+    function staffRoleData() {
+      return get(/databases/$(database)/documents/staff_roles/$(request.auth.uid)).data;
+    }
+
+    function hasActiveRole(allowedRoles) {
+      return isSignedIn()
+        && staffRoleDocExists()
+        && staffRoleData().active == true
+        && staffRoleData().role in allowedRoles;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapSuperAdmin() || hasActiveRole(['super_admin']);
+    }
+
+    function isContentManager() {
+      return isSuperAdmin() || hasActiveRole(['content_manager']);
+    }
+
+    function isReviewer() {
+      return isSuperAdmin() || hasActiveRole(['reviewer']);
+    }
+
+    function isContentTeam() {
+      return isSuperAdmin() || hasActiveRole(['content_manager', 'reviewer']);
+    }
+
+    function isSupportSupervisor() {
+      return isSuperAdmin() || hasActiveRole(['support_supervisor']);
+    }
+
+    function isSupportTeam() {
+      return isSuperAdmin() || hasActiveRole(['support_supervisor', 'support_member']);
+    }
+
+    function isAnyStaff() {
+      return isSuperAdmin() || hasActiveRole(['content_manager', 'support_supervisor', 'support_member', 'reviewer']);
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'consentVersion', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'consentVersion', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.consentVersion is string && data.consentVersion.size() >= 1 && data.consentVersion.size() <= 32
+        && data.accountStatus in ['active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'emailOrPhone', 'lastLogin', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'emailOrPhone', 'lastLogin', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.emailOrPhone is string && data.emailOrPhone.size() >= 1 && data.emailOrPhone.size() <= 160
+        && data.lastLogin is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll(['userId', 'onboardingChoices', 'contentPreferences', 'dailyReminder', 'newContent', 'preferredTime', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'onboardingChoices', 'contentPreferences', 'dailyReminder', 'newContent', 'preferredTime', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.onboardingChoices is list && data.onboardingChoices.size() <= 10
+        && (data.onboardingChoices.size() == 0 || data.onboardingChoices[0] is string)
+        && data.contentPreferences is list && data.contentPreferences.size() <= 12
+        && (data.contentPreferences.size() == 0 || data.contentPreferences[0] is string)
+        && data.dailyReminder is bool
+        && data.newContent is bool
+        && data.preferredTime is string && data.preferredTime.size() >= 3 && data.preferredTime.size() <= 10
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCheckin(data, userId, checkinId) {
+      return data.keys().hasAll(['id', 'userId', 'moodValue', 'date', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'moodValue', 'date', 'optionalNote', 'sleepHours', 'triggers', 'createdAt', 'updatedAt'])
+        && data.id == checkinId
+        && data.userId == userId
+        && isValidId(data.id)
+        && data.moodValue in ['exhausted', 'not_good', 'fair', 'unsure', 'good', 'calm']
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && (!('optionalNote' in data) || (data.optionalNote is string && data.optionalNote.size() <= 600))
+        && (!('sleepHours' in data) || (data.sleepHours is number && data.sleepHours >= 0 && data.sleepHours <= 24))
+        && (!('triggers' in data) || (data.triggers is list && data.triggers.size() <= 6 && (data.triggers.size() == 0 || data.triggers[0] is string)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, userId, noteId) {
+      return data.keys().hasAll(['id', 'userId', 'text', 'date', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'text', 'date', 'moodTag', 'createdAt', 'updatedAt'])
+        && data.id == noteId
+        && data.userId == userId
+        && isValidId(data.id)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 3000
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && (!('moodTag' in data) || (data.moodTag is string && data.moodTag.size() <= 60))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssessment(data, userId, assessmentId) {
+      return data.keys().hasAll(['id', 'userId', 'assessmentType', 'assessmentTitle', 'instrumentVersion', 'answers', 'score', 'maxScore', 'resultTitle', 'resultText', 'recommendation', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'assessmentType', 'assessmentTitle', 'instrumentVersion', 'answers', 'score', 'maxScore', 'resultTitle', 'resultText', 'recommendation', 'safetyFlagTriggered', 'createdAt', 'updatedAt'])
+        && data.id == assessmentId
+        && data.userId == userId
+        && isValidId(data.id)
+        && data.assessmentType is string && data.assessmentType.size() >= 1 && data.assessmentType.size() <= 80
+        && data.assessmentTitle is string && data.assessmentTitle.size() >= 1 && data.assessmentTitle.size() <= 180
+        && data.instrumentVersion is string && data.instrumentVersion.size() >= 1 && data.instrumentVersion.size() <= 40
+        && data.answers is map
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 100
+        && data.resultTitle is string && data.resultTitle.size() >= 1 && data.resultTitle.size() <= 180
+        && data.resultText is string && data.resultText.size() >= 1 && data.resultText.size() <= 1500
+        && data.recommendation is string && data.recommendation.size() >= 1 && data.recommendation.size() <= 1000
+        && (!('safetyFlagTriggered' in data) || data.safetyFlagTriggered is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, userId, contentId) {
+      return data.keys().hasAll(['userId', 'contentId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'contentId', 'createdAt'])
+        && data.userId == userId
+        && data.contentId == contentId
+        && isValidId(data.contentId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSafetyPlan(data, userId, planId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'triggers', 'calmingActions', 'trustedContact', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'triggers', 'calmingActions', 'trustedContact', 'environmentSafety', 'safePlaces', 'reasonsForLiving', 'createdAt', 'updatedAt'])
+        && data.id == planId
+        && data.userId == userId
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.triggers is list && data.triggers.size() <= 10
+        && (data.triggers.size() == 0 || data.triggers[0] is string)
+        && data.calmingActions is list && data.calmingActions.size() <= 10
+        && (data.calmingActions.size() == 0 || data.calmingActions[0] is string)
+        && data.trustedContact is string && data.trustedContact.size() <= 200
+        && (!('environmentSafety' in data) || (data.environmentSafety is string && data.environmentSafety.size() <= 300))
+        && (!('safePlaces' in data) || (data.safePlaces is list && data.safePlaces.size() <= 10 && (data.safePlaces.size() == 0 || data.safePlaces[0] is string)))
+        && (!('reasonsForLiving' in data) || (data.reasonsForLiving is list && data.reasonsForLiving.size() <= 10 && (data.reasonsForLiving.size() == 0 || data.reasonsForLiving[0] is string)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContentCategory(data, categoryId) {
+      return data.keys().hasAll(['id', 'name', 'subtopics', 'order', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'subtopics', 'order', 'active', 'isOptional', 'updatedAt'])
+        && data.id == categoryId
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.subtopics is list && data.subtopics.size() <= 20
+        && (data.subtopics.size() == 0 || data.subtopics[0] is string)
+        && data.order is number && data.order >= 0 && data.order <= 100
+        && data.active is bool
+        && (!('isOptional' in data) || data.isOptional is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContentItem(data, contentId) {
+      return data.keys().hasAll(['id', 'title', 'description', 'body', 'categoryId', 'categoryLabel', 'subtopic', 'contentType', 'duration', 'author', 'reviewer', 'reviewStatus', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'body', 'categoryId', 'categoryLabel', 'subtopic', 'contentType', 'duration', 'author', 'reviewer', 'reviewStatus', 'reviewNotes', 'createdByUid', 'reviewedByUid', 'publishedAt', 'exerciseSteps', 'recommendedToolNote', 'createdAt', 'updatedAt'])
+        && data.id == contentId
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 600
+        && data.body is list && data.body.size() >= 1 && data.body.size() <= 25
+        && data.body[0] is string
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 80
+        && data.categoryLabel is string && data.categoryLabel.size() >= 1 && data.categoryLabel.size() <= 120
+        && data.subtopic is string && data.subtopic.size() >= 1 && data.subtopic.size() <= 120
+        && data.contentType in ['Article', 'Video', 'Audio', 'Short exercise']
+        && data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 60
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 120
+        && data.reviewer is string && data.reviewer.size() >= 1 && data.reviewer.size() <= 120
+        && data.reviewStatus in ['draft', 'review', 'approved', 'published', 'archived']
+        && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 1000))
+        && isValidId(data.createdByUid)
+        && (!('reviewedByUid' in data) || isValidId(data.reviewedByUid))
+        && (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 40))
+        && (!('exerciseSteps' in data) || (data.exerciseSteps is list && data.exerciseSteps.size() <= 15 && (data.exerciseSteps.size() == 0 || data.exerciseSteps[0] is string)))
+        && (!('recommendedToolNote' in data) || (data.recommendedToolNote is string && data.recommendedToolNote.size() <= 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportRequest(data, requestId) {
+      return data.keys().hasAll(['id', 'userId', 'userName', 'userContact', 'requestType', 'selectedNeeds', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'userName', 'userContact', 'requestType', 'selectedNeeds', 'message', 'status', 'assignedToUid', 'assignedToName', 'closedAt', 'createdAt', 'updatedAt'])
+        && data.id == requestId
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120
+        && data.userContact is string && data.userContact.size() >= 1 && data.userContact.size() <= 160
+        && data.requestType is string && data.requestType.size() >= 1 && data.requestType.size() <= 120
+        && data.selectedNeeds is list && data.selectedNeeds.size() <= 6
+        && (data.selectedNeeds.size() == 0 || data.selectedNeeds[0] is string)
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 4000
+        && data.status in ['new', 'received', 'under_review', 'contacted', 'referred', 'closed']
+        && (!('assignedToUid' in data) || isValidId(data.assignedToUid))
+        && (!('assignedToName' in data) || (data.assignedToName is string && data.assignedToName.size() <= 120))
+        && (!('closedAt' in data) || (data.closedAt is string && data.closedAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data, requestId, messageId) {
+      return data.keys().hasAll(['id', 'requestId', 'senderId', 'senderName', 'senderRole', 'message', 'createdAt'])
+        && data.keys().hasOnly(['id', 'requestId', 'senderId', 'senderName', 'senderRole', 'message', 'createdAt'])
+        && data.id == messageId
+        && data.requestId == requestId
+        && isValidId(data.id)
+        && data.senderId == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120
+        && data.senderRole is string && data.senderRole.size() >= 1 && data.senderRole.size() <= 60
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaffRole(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'assignedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'assignedBy', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['super_admin', 'content_manager', 'support_supervisor', 'support_member', 'reviewer']
+        && data.active is bool
+        && isValidId(data.assignedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['id', 'actorUid', 'actorName', 'actorRole', 'action', 'targetCollection', 'targetId', 'details', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorUid', 'actorName', 'actorRole', 'action', 'targetCollection', 'targetId', 'details', 'createdAt'])
+        && data.id == logId
+        && isValidId(data.id)
+        && data.actorUid == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 60
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 120
+        && data.targetCollection is string && data.targetCollection.size() >= 1 && data.targetCollection.size() <= 80
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppPublicConfig(data) {
+      return data.keys().hasAll(['id', 'launchStage', 'dpoEmail', 'supportAvailabilityNote', 'emergencyCountryLabel', 'emergencyHotline', 'publicShareUrl', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'launchStage', 'dpoEmail', 'supportAvailabilityNote', 'emergencyCountryLabel', 'emergencyHotline', 'publicShareUrl', 'updatedAt'])
+        && data.id == 'public'
+        && data.launchStage in ['beta', 'public']
+        && data.dpoEmail is string && data.dpoEmail.size() >= 5 && data.dpoEmail.size() <= 160
+        && data.supportAvailabilityNote is string && data.supportAvailabilityNote.size() >= 5 && data.supportAvailabilityNote.size() <= 500
+        && data.emergencyCountryLabel is string && data.emergencyCountryLabel.size() >= 2 && data.emergencyCountryLabel.size() <= 140
+        && data.emergencyHotline is string && data.emergencyHotline.size() >= 2 && data.emergencyHotline.size() <= 40
+        && data.publicShareUrl is string && data.publicShareUrl.size() >= 8 && data.publicShareUrl.size() <= 300
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLaunchReadiness(data) {
+      return data.keys().hasAll(['id', 'catalogSeeded', 'supportTeamStaffed', 'dpoEmailVerified', 'hotlineVerified', 'legalPolicyReviewed', 'customDomainAuthorized', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'catalogSeeded', 'supportTeamStaffed', 'dpoEmailVerified', 'hotlineVerified', 'legalPolicyReviewed', 'customDomainAuthorized', 'updatedBy', 'updatedAt'])
+        && data.id == 'readiness'
+        && data.catalogSeeded is bool
+        && data.supportTeamStaffed is bool
+        && data.dpoEmailVerified is bool
+        && data.hotlineVerified is bool
+        && data.legalPolicyReviewed is bool
+        && data.customDomainAuthorized is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. Users (Public-safe account record + owner/admin read)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin() || isSupportSupervisor());
+      allow list: if isSuperAdmin() || isSupportSupervisor();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().accountStatus == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'consentVersion', 'updatedAt'])) ||
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'consentVersion', 'accountStatus', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+
+      // 2. PII Isolation Subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isSuperAdmin());
+        allow list: if isOwner(userId) || isSuperAdmin();
+        allow create: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['emailOrPhone', 'lastLogin', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isSuperAdmin());
+      }
+
+      // 3. Preferences Subcollection
+      match /preferences/{prefId} {
+        allow get: if isValidId(userId) && isValidId(prefId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(prefId)
+          && isOwner(userId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(prefId)
+          && isOwner(userId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['onboardingChoices', 'contentPreferences', 'dailyReminder', 'newContent', 'preferredTime', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(prefId) && isOwner(userId);
+      }
+
+      // 4. Daily Checkins Subcollection
+      match /checkins/{checkinId} {
+        allow get: if isValidId(userId) && isValidId(checkinId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(checkinId)
+          && isOwner(userId)
+          && isValidCheckin(incoming(), userId, checkinId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(checkinId)
+          && isOwner(userId)
+          && isValidCheckin(incoming(), userId, checkinId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['moodValue', 'optionalNote', 'sleepHours', 'triggers', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(checkinId) && isOwner(userId);
+      }
+
+      // 5. Personal Notes Subcollection
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(noteId)
+          && isOwner(userId)
+          && isValidNote(incoming(), userId, noteId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(noteId)
+          && isOwner(userId)
+          && isValidNote(incoming(), userId, noteId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'moodTag', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      }
+
+      // 6. Assessments Subcollection
+      match /assessments/{assessmentId} {
+        allow get: if isValidId(userId) && isValidId(assessmentId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(assessmentId)
+          && isOwner(userId)
+          && isValidAssessment(incoming(), userId, assessmentId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(assessmentId) && isOwner(userId);
+      }
+
+      // 7. Favorites Subcollection
+      match /favorites/{contentId} {
+        allow get: if isValidId(userId) && isValidId(contentId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(contentId)
+          && isOwner(userId)
+          && isValidFavorite(incoming(), userId, contentId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(contentId) && isOwner(userId);
+      }
+
+      // 8. Safety Plans Subcollection
+      match /safety_plans/{planId} {
+        allow get: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(planId)
+          && isOwner(userId)
+          && isValidSafetyPlan(incoming(), userId, planId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(planId)
+          && isOwner(userId)
+          && isValidSafetyPlan(incoming(), userId, planId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'triggers', 'calmingActions', 'trustedContact', 'environmentSafety', 'safePlaces', 'reasonsForLiving', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+      }
+    }
+
+    // 9. Content Categories (active categories publicly visible; staff can view/manage all)
+    match /content_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().active == true || isContentTeam());
+      allow list: if existing().active == true || isContentTeam();
+      allow create: if isValidId(categoryId)
+        && isContentManager()
+        && isValidContentCategory(incoming(), categoryId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isContentManager()
+        && isValidContentCategory(incoming(), categoryId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'subtopics', 'order', 'active', 'isOptional', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isSuperAdmin();
+    }
+
+    // 10. Content Items (Draft -> Review -> Approved -> Published -> Archived)
+    match /content_items/{contentId} {
+      allow get: if isValidId(contentId) && (existing().reviewStatus == 'published' || isContentTeam());
+      allow list: if existing().reviewStatus == 'published' || isContentTeam();
+      allow create: if isValidId(contentId)
+        && isContentManager()
+        && isValidContentItem(incoming(), contentId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().reviewStatus in ['draft', 'review']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(contentId)
+        && isValidContentItem(incoming(), contentId)
+        && incoming().id == existing().id
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Super Admin override
+          isSuperAdmin() ||
+          // Tier 2: Content Manager edits draft/review or publishes approved/archives
+          (isContentManager()
+            && (
+              (existing().reviewStatus in ['draft', 'review', 'archived']
+                && incoming().reviewStatus in ['draft', 'review']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'body', 'categoryId', 'categoryLabel', 'subtopic', 'contentType', 'duration', 'author', 'reviewStatus', 'exerciseSteps', 'recommendedToolNote', 'updatedAt'])) ||
+              (existing().reviewStatus == 'approved'
+                && incoming().reviewStatus == 'published'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'publishedAt', 'updatedAt'])) ||
+              (existing().reviewStatus in ['draft', 'review', 'approved', 'published']
+                && incoming().reviewStatus == 'archived'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'updatedAt']))
+            )) ||
+          // Tier 3: Reviewer / Specialist approves or returns review items
+          (isReviewer()
+            && existing().reviewStatus == 'review'
+            && incoming().reviewStatus in ['approved', 'draft']
+            && incoming().reviewedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'reviewNotes', 'reviewer', 'reviewedByUid', 'updatedAt']))
+        );
+      allow delete: if isValidId(contentId) && isSuperAdmin();
+    }
+
+    // 11. Support Requests & Messages (Master Gate + Terminal State Locking)
+    match /support_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().userId == request.auth.uid || isSupportTeam());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isSupportTeam());
+      allow create: if isValidId(requestId)
+        && isSignedIn()
+        && isValidSupportRequest(incoming(), requestId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isSignedIn()
+        && isValidSupportRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Super Admin & Support Supervisor can manage all states, including reopening
+          isSupportSupervisor() ||
+          // Support Member can update status / reply flow while not closed
+          (isSupportTeam()
+            && existing().status != 'closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedToUid', 'assignedToName', 'closedAt', 'updatedAt'])) ||
+          // Owner can close own active request
+          (existing().userId == request.auth.uid
+            && existing().status != 'closed'
+            && incoming().status == 'closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'closedAt', 'updatedAt']))
+        );
+      allow delete: if isValidId(requestId) && isSuperAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(requestId) && isValidId(messageId) && isSignedIn()
+          && (get(/databases/$(database)/documents/support_requests/$(requestId)).data.userId == request.auth.uid || isSupportTeam());
+        allow list: if isValidId(requestId) && isSignedIn()
+          && (get(/databases/$(database)/documents/support_requests/$(requestId)).data.userId == request.auth.uid || isSupportTeam());
+        allow create: if isValidId(requestId) && isValidId(messageId)
+          && isSignedIn()
+          && exists(/databases/$(database)/documents/support_requests/$(requestId))
+          && get(/databases/$(database)/documents/support_requests/$(requestId)).data.status != 'closed'
+          && (get(/databases/$(database)/documents/support_requests/$(requestId)).data.userId == request.auth.uid || isSupportTeam())
+          && isValidSupportMessage(incoming(), requestId, messageId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(requestId) && isValidId(messageId) && isSuperAdmin();
+      }
+    }
+
+    // 12. Staff Roles (RBAC — Super Admin managed, self-get allowed for own role check)
+    match /staff_roles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(uid)
+        && isSuperAdmin()
+        && isValidStaffRole(incoming(), uid)
+        && incoming().assignedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isSuperAdmin()
+        && isValidStaffRole(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().assignedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'active', 'assignedBy', 'updatedAt']);
+      allow delete: if isValidId(uid) && isSuperAdmin();
+    }
+
+    // 13. Audit Logs (Immutable Append-Only)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isSuperAdmin() || isSupportSupervisor());
+      allow list: if isSuperAdmin() || isSupportSupervisor();
+      allow create: if isValidId(logId)
+        && isAnyStaff()
+        && isValidAuditLog(incoming(), logId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 14. App Public Config & Section 36 Launch Readiness
+    match /app_config/public {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isSuperAdmin()
+        && isValidAppPublicConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /app_config/readiness {
+      allow get: if isAnyStaff();
+      allow list: if false;
+      allow create, update: if isSuperAdmin()
+        && isValidLaunchReadiness(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

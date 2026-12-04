@@ -1,0 +1,335 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Public-safe user account metadata without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "consentVersion": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "consentVersion", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for user contact details.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emailOrPhone": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "lastLogin": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "emailOrPhone", "lastLogin", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "User onboarding, notification, and optional category preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "onboardingChoices": { "type": "array", "description": "Bounded up to 10 items" },
+        "contentPreferences": { "type": "array", "description": "Bounded up to 12 items" },
+        "dailyReminder": { "type": "boolean" },
+        "newContent": { "type": "boolean" },
+        "preferredTime": { "type": "string", "minLength": 3, "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "onboardingChoices", "contentPreferences", "dailyReminder", "newContent", "preferredTime", "updatedAt"]
+    },
+    "DailyCheckin": {
+      "title": "DailyCheckin",
+      "description": "Non-diagnostic daily emotional check-in.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "moodValue": { "type": "string", "enum": ["exhausted", "not_good", "fair", "unsure", "good", "calm"] },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "optionalNote": { "type": "string", "maxLength": 600 },
+        "sleepHours": { "type": "number" },
+        "triggers": { "type": "array", "description": "Bounded up to 6 contextual trigger tags" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "moodValue", "date", "createdAt", "updatedAt"]
+    },
+    "PersonalNote": {
+      "title": "PersonalNote",
+      "description": "User private reflection or awareness tool note.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "moodTag": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "text", "date", "createdAt", "updatedAt"]
+    },
+    "AssessmentResult": {
+      "title": "AssessmentResult",
+      "description": "Non-diagnostic initial self-check result.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assessmentType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "assessmentTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "instrumentVersion": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "resultTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "resultText": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "recommendation": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "safetyFlagTriggered": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "assessmentType", "assessmentTitle", "instrumentVersion", "score", "maxScore", "resultTitle", "resultText", "recommendation", "createdAt", "updatedAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "User saved content item reference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "contentId", "createdAt"]
+    },
+    "SafetyPlan": {
+      "title": "SafetyPlan",
+      "description": "User personal serenity and Stanley-Brown grounding safety plan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "triggers": { "type": "array", "description": "Bounded up to 10 items" },
+        "calmingActions": { "type": "array", "description": "Bounded up to 10 items" },
+        "trustedContact": { "type": "string", "maxLength": 200 },
+        "environmentSafety": { "type": "string", "maxLength": 300 },
+        "safePlaces": { "type": "array", "description": "Bounded up to 10 items" },
+        "reasonsForLiving": { "type": "array", "description": "Bounded up to 10 items" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "triggers", "calmingActions", "trustedContact", "createdAt", "updatedAt"]
+    },
+    "ContentCategory": {
+      "title": "ContentCategory",
+      "description": "Curated educational category in the content library.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtopics": { "type": "array", "description": "Bounded up to 20 subtopics" },
+        "order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "isOptional": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "subtopics", "order", "active", "updatedAt"]
+    },
+    "ContentItem": {
+      "title": "ContentItem",
+      "description": "Managed educational content item with editorial review workflow.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "body": { "type": "array", "description": "Bounded up to 25 paragraphs" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "categoryLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtopic": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contentType": { "type": "string", "enum": ["Article", "Video", "Audio", "Short exercise"] },
+        "duration": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reviewer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reviewStatus": { "type": "string", "enum": ["draft", "review", "approved", "published", "archived"] },
+        "reviewNotes": { "type": "string", "maxLength": 1000 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "body", "categoryId", "categoryLabel", "subtopic", "contentType", "duration", "author", "reviewer", "reviewStatus", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SupportRequest": {
+      "title": "SupportRequest",
+      "description": "User support request tracked through the 6 MVP workflow states.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userContact": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "requestType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "selectedNeeds": { "type": "array", "description": "Bounded up to 6 items" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["new", "received", "under_review", "contacted", "referred", "closed"] },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "userContact", "requestType", "selectedNeeds", "message", "status", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Message in a support request conversation thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderRole": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "requestId", "senderId", "senderName", "senderRole", "message", "createdAt"]
+    },
+    "StaffRole": {
+      "title": "StaffRole",
+      "description": "Trusted RBAC assignment managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "content_manager", "support_supervisor", "support_member", "reviewer"] },
+        "active": { "type": "boolean" },
+        "assignedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "assignedBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational audit log for RBAC, content, and support actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "targetCollection": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorName", "actorRole", "action", "targetCollection", "targetId", "details", "createdAt"]
+    },
+    "AppPublicConfig": {
+      "title": "AppPublicConfig",
+      "description": "Public governance configuration for DPO contact, emergency hotline, support notice, and launch stage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "launchStage": { "type": "string", "enum": ["beta", "public"] },
+        "dpoEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "supportAvailabilityNote": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "emergencyCountryLabel": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "emergencyHotline": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "publicShareUrl": { "type": "string", "minLength": 8, "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "launchStage", "dpoEmail", "supportAvailabilityNote", "emergencyCountryLabel", "emergencyHotline", "publicShareUrl", "updatedAt"]
+    },
+    "LaunchReadiness": {
+      "title": "LaunchReadiness",
+      "description": "Section 36 pre-launch operational readiness checklist tracked by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "catalogSeeded": { "type": "boolean" },
+        "supportTeamStaffed": { "type": "boolean" },
+        "dpoEmailVerified": { "type": "boolean" },
+        "hotlineVerified": { "type": "boolean" },
+        "legalPolicyReviewed": { "type": "boolean" },
+        "customDomainAuthorized": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "catalogSeeded", "supportTeamStaffed", "dpoEmailVerified", "hotlineVerified", "legalPolicyReviewed", "customDomainAuthorized", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Public-safe user account record."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner/admin-only PII contact record."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User onboarding, notification, and optional category preferences."
+    },
+    "/users/{userId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/DailyCheckin" },
+      "description": "User daily non-diagnostic emotional check-ins."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/PersonalNote" },
+      "description": "User private reflections."
+    },
+    "/users/{userId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AssessmentResult" },
+      "description": "User non-diagnostic assessment summaries."
+    },
+    "/users/{userId}/favorites/{contentId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "User bookmarked content references."
+    },
+    "/users/{userId}/safety_plans/{planId}": {
+      "schema": { "$ref": "#/entities/SafetyPlan" },
+      "description": "User serenity & grounding safety plan."
+    },
+    "/content_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ContentCategory" },
+      "description": "Content library categories."
+    },
+    "/content_items/{contentId}": {
+      "schema": { "$ref": "#/entities/ContentItem" },
+      "description": "Editorial content items with Draft/Review/Approved/Published/Archived workflow."
+    },
+    "/support_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/SupportRequest" },
+      "description": "User support requests triaged by Support Supervisors and Members."
+    },
+    "/support_requests/{requestId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Support conversation messages protected by parent request Master Gate."
+    },
+    "/staff_roles/{uid}": {
+      "schema": { "$ref": "#/entities/StaffRole" },
+      "description": "RBAC role assignments managed by Super Admin."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only operational audit logs."
+    },
+    "/app_config/public": {
+      "schema": { "$ref": "#/entities/AppPublicConfig" },
+      "description": "Public DPO contact, emergency hotline, support notice, and launch stage."
+    },
+    "/app_config/readiness": {
+      "schema": { "$ref": "#/entities/LaunchReadiness" },
+      "description": "Section 36 launch readiness checklist."
+    }
+  }
+}
