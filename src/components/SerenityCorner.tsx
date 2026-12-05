@@ -14,6 +14,8 @@ import {
   VolumeX,
   Sparkles,
   PhoneCall,
+  Image as ImageIcon,
+  Loader2,
 } from 'lucide-react';
 import { AppPublicConfig, InnerSafetySummary, ScheduledRelaxation } from '../types/nesma';
 import { downloadSerenityCardImage } from '../utils/shareCard';
@@ -80,6 +82,25 @@ const BREATHE_PRESETS = [
   },
 ] as const;
 
+const NATURE_IMAGE_PRESETS = [
+  {
+    title: 'غابة صنوبر ضبابية',
+    prompt: 'A serene and peaceful misty pine forest at dawn, soft morning golden light filtering through trees, calming natural landscape, gentle atmosphere, high resolution photography',
+  },
+  {
+    title: 'بحيرة جبلية هادئة',
+    prompt: 'A calm crystal clear mountain lake reflecting snow-capped peaks and serene blue sky, peaceful nature landscape, tranquil water surface, soft lighting',
+  },
+  {
+    title: 'شاطئ هادئ عند الغروب',
+    prompt: 'A peaceful tranquil sandy beach at sunset, gentle pastel orange and soft purple sky, calm calming ocean waves softly kissing the shore',
+  },
+  {
+    title: 'حقل لافندر تحت القمر',
+    prompt: 'A serene blooming lavender field under a soft moonlight night sky, gentle breeze, peaceful calming night landscape, soothing ambient tones',
+  },
+];
+
 export const SerenityCorner: React.FC<SerenityCornerProps> = ({
   innerSafetySummaries,
   scheduledRelaxation,
@@ -108,6 +129,36 @@ export const SerenityCorner: React.FC<SerenityCornerProps> = ({
   const [volume, setVolume] = useState(0.4);
   const [showPostCheckin, setShowPostCheckin] = useState(false);
   const [postFeelingSaved, setPostFeelingSaved] = useState<string | null>(null);
+
+  // Visual Nature Image Generation state
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [generatedImageUrl, setGeneratedImageUrl] = useState<string | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [selectedImagePrompt, setSelectedImagePrompt] = useState(NATURE_IMAGE_PRESETS[0].prompt);
+
+  const handleGenerateNatureImage = async (promptToUse?: string) => {
+    const prompt = promptToUse || selectedImagePrompt;
+    if (!prompt.trim()) return;
+    setIsGeneratingImage(true);
+    setImageError(null);
+    try {
+      const res = await fetch('/api/gemini/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, aspectRatio: '16:9' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'فشل توليد الصورة');
+      }
+      setGeneratedImageUrl(data.imageUrl);
+      showSuccess('تم توليد صورة الطبيعة المريحة بنجاح');
+    } catch (err: any) {
+      setImageError(err.message || 'حدث خطأ أثناء توليد الصورة');
+    } finally {
+      setIsGeneratingImage(false);
+    }
+  };
 
   const noiseHandleRef = useRef<AmbientNoiseHandle | null>(null);
 
@@ -508,6 +559,95 @@ export const SerenityCorner: React.FC<SerenityCornerProps> = ({
               </div>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Visual Nature Meditation Generator */}
+      <div className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-6 sm:p-8 border border-[#E8DDCC] dark:border-[#2C3A33] shadow-sm space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-[#355C4A] dark:text-[#A5C3B0] text-sm font-bold">
+              <ImageIcon className="w-5 h-5" />
+              <h3>استرخاء بصري — توليد مشهد طبيعي مريح</h3>
+            </div>
+            <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] mt-1">
+              اختر نمط الطبيعة الهادئ الذي يريح عينيك قبل بدء تمرين التنفس أو التأمل.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {NATURE_IMAGE_PRESETS.map((item) => {
+            const active = selectedImagePrompt === item.prompt;
+            return (
+              <button
+                key={item.title}
+                type="button"
+                onClick={() => {
+                  setSelectedImagePrompt(item.prompt);
+                  handleGenerateNatureImage(item.prompt);
+                }}
+                disabled={isGeneratingImage}
+                className={`p-3.5 rounded-2xl border text-right transition-colors space-y-1 ${
+                  active
+                    ? 'bg-[#355C4A] text-white border-[#355C4A] shadow-sm'
+                    : 'bg-[#F7F3EA]/70 dark:bg-[#121815] text-[#26332D] dark:text-[#E8EDE9] border-[#E8DDCC] dark:border-[#2C3A33] hover:border-[#8FAF9A]'
+                }`}
+              >
+                <p className="text-xs font-bold">{item.title}</p>
+                <p className={`text-[11px] line-clamp-1 ${active ? 'text-[#D7E6DC]' : 'text-[#7D8C84]'}`}>
+                  تأمل بصري هادئ
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {generatedImageUrl && (
+          <div className="relative rounded-2xl overflow-hidden border border-[#E8DDCC] dark:border-[#2C3A33] bg-black/5 aspect-video flex items-center justify-center">
+            <img
+              src={generatedImageUrl}
+              alt="مشهد طبيعي مريح للتأمل البصري"
+              className="w-full h-full object-cover animate-fadeIn"
+            />
+            <div className="absolute bottom-3 right-3 bg-black/60 backdrop-blur-md text-white text-[11px] px-3 py-1 rounded-xl">
+              مشهد طبيعي مخصص للتأمل والسكينة
+            </div>
+          </div>
+        )}
+
+        {imageError && (
+          <div className="p-3 rounded-xl bg-[#FBF2F0] dark:bg-rose-950/30 border border-[#E5BFC4] text-xs text-[#7D2B36] dark:text-rose-200">
+            {imageError}
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+          <input
+            type="text"
+            value={selectedImagePrompt}
+            onChange={(e) => setSelectedImagePrompt(e.target.value)}
+            placeholder="أو اكتب وصفاً خاصاً لمشهد طبيعي مريح..."
+            className="w-full sm:flex-1 px-4 py-2.5 rounded-xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] text-xs focus:outline-none focus:ring-2 focus:ring-[#355C4A]"
+          />
+          <button
+            type="button"
+            onClick={() => handleGenerateNatureImage()}
+            disabled={isGeneratingImage || !selectedImagePrompt.trim()}
+            className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 bg-[#355C4A] hover:bg-[#2A4A3B] disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow transition-colors flex items-center justify-center gap-2 shrink-0"
+          >
+            {isGeneratingImage ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>جاري توليد المشهد...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4" />
+                <span>توليد المشهد البصري</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 

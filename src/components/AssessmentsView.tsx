@@ -240,7 +240,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({
     } else if (activeTest === 'pss4') {
       assessmentType = 'pss4';
       instrumentVersion = 'PSS-4';
-      safetyFlagTriggered = score >= 12;
+      safetyFlagTriggered = score >= 11;
       if (score <= 5) {
         resultTitle = 'مستوى توتر مدرك منخفض (0 - 5)';
         resultText =
@@ -586,10 +586,6 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({
                 {activeConfig.timeframe} · تمت الإجابة على{' '}
                 <span className="font-bold text-[#355C4A] dark:text-[#A5C3B0] tabular-nums">
                   {answeredCount} / {activeConfig.questions.length}
-                </span>{' '}
-                · المجموع الحالي:{' '}
-                <span className="font-bold text-[#355C4A] dark:text-[#A5C3B0] tabular-nums">
-                  {currentTotal} / {activeConfig.maxScore}
                 </span>
               </p>
             </div>

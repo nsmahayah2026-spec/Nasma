@@ -112,6 +112,20 @@ export const PrintableClinicalReport: React.FC<PrintableClinicalReportProps> = (
           ))}
         </div>
       </div>
+
+      {data.innerSafetySummaries && data.innerSafetySummaries.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="text-base font-bold border-b border-slate-200 pb-1">ملخص السلامة والدعم الذاتي</h2>
+          {data.innerSafetySummaries.map((s) => (
+            <div key={s.id} className="p-3 border border-slate-200 rounded-lg text-xs space-y-1">
+              <p className="font-bold text-[#355C4A]">{s.title}</p>
+              {s.triggers.length > 0 && <p><span className="font-semibold">مؤشرات الضغط:</span> {s.triggers.join('، ')}</p>}
+              {s.calmingActions.length > 0 && <p><span className="font-semibold">خطوات التهدئة:</span> {s.calmingActions.join('، ')}</p>}
+              {s.trustedContact && <p><span className="font-semibold">جهة الاتصال الموثوقة:</span> {s.trustedContact}</p>}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 };

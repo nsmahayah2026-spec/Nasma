@@ -9,6 +9,7 @@ import {
   Sparkles,
   Download,
   RefreshCw,
+  Users,
 } from 'lucide-react';
 import { downloadSerenityCardImage } from '../utils/shareCard';
 
@@ -16,7 +17,7 @@ interface WellnessToolsProps {
   onSaveNote: (text: string, moodTag?: string) => void;
 }
 
-type ToolTab = 'compass' | 'untangle' | 'reframe' | 'energy' | 'translate' | 'kitchen';
+type ToolTab = 'compass' | 'untangle' | 'reframe' | 'energy' | 'translate' | 'kitchen' | 'ego_states';
 
 const COMPASS_EMOTIONS = [
   {
@@ -142,6 +143,12 @@ export const WellnessTools: React.FC<WellnessToolsProps> = ({ onSaveNote }) => {
   const [reframeEvidence, setReframeEvidence] = useState('');
   const [reframeBalanced, setReframeBalanced] = useState('');
   const [distressAfter, setDistressAfter] = useState(4);
+
+  // 7. Ego States state
+  const [egoSituation, setEgoSituation] = useState('');
+  const [childVoice, setChildVoice] = useState('');
+  const [parentVoice, setParentVoice] = useState('');
+  const [adultVoice, setAdultVoice] = useState('');
 
   const notifySaved = (label: string) => {
     setSavedNotice(label);
@@ -288,6 +295,7 @@ export const WellnessTools: React.FC<WellnessToolsProps> = ({ onSaveNote }) => {
     { id: 'energy', label: 'ميزانية الطاقة', icon: BatteryCharging },
     { id: 'translate', label: 'ترجمة المشاعر', icon: MessageCircleHeart },
     { id: 'kitchen', label: 'مطبخ المزاج', icon: Utensils },
+    { id: 'ego_states', label: 'حوار الأنا الثلاثة', icon: Users },
   ];
 
   return (
@@ -611,6 +619,15 @@ export const WellnessTools: React.FC<WellnessToolsProps> = ({ onSaveNote }) => {
             />
           </div>
 
+          {distressAfter >= 8 && (
+            <div className="p-3.5 rounded-xl bg-[#FBF2F0] dark:bg-rose-950/30 border border-[#E5BFC4] dark:border-rose-800 text-xs text-[#7D2B36] dark:text-rose-200 space-y-1">
+              <p className="font-bold">الشعور بالضغط ما زال مرتفعاً؟</p>
+              <p className="leading-relaxed">
+                إذا كنت تشعر بضغط حاد، لا تحمل العبء وحدك. جرب أخذ استراحة في نافذة «تهدئة فورية» أو تواصل مع مساندة سريعة.
+              </p>
+            </div>
+          )}
+
           <div className="flex justify-end">
             <button
               type="submit"
@@ -872,6 +889,98 @@ export const WellnessTools: React.FC<WellnessToolsProps> = ({ onSaveNote }) => {
               className="min-h-[44px] px-6 py-2.5 bg-[#355C4A] hover:bg-[#2A4A3B] text-white rounded-xl text-xs font-bold shadow transition-colors"
             >
               تسجيل في مطبخ المزاج
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TOOL 7: EGO STATES (TRANSACTIONAL ANALYSIS) */}
+      {activeTool === 'ego_states' && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!childVoice.trim() && !adultVoice.trim()) return;
+            const text = `حوار الأنا الثلاثة (التحليل التفاعلي):\n• الموقف: ${egoSituation.trim() || 'موقف ضاغط'}\n• 👶 الطفل الداخلي: «${childVoice.trim() || 'شعور بالعفوية أو الخوف'}»\n• 👴 الوالد الداخلي: «${parentVoice.trim() || 'صوت التوجيه أو النقد'}»\n• 🧑 الراشد العاقل: «${adultVoice.trim() || 'الرؤية الواقعية والاتزان'}»`;
+            onSaveNote(text);
+            setEgoSituation('');
+            setChildVoice('');
+            setParentVoice('');
+            setAdultVoice('');
+            notifySaved('تم حفظ حوار الأنا الثلاثة في يومياتك');
+          }}
+          className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-6 sm:p-8 border border-[#E8DDCC] dark:border-[#2C3A33] shadow-sm space-y-5"
+        >
+          <div>
+            <h3 className="text-lg font-bold text-[#26332D] dark:text-white">حوار الأنا الثلاثة (الطفل، الوالد، والراشد)</h3>
+            <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] mt-1">
+              أداة مستوحاة من التحليل النفسي التفاعلي لفهم أصواتك الداخلية الثلاثة في المواقف الضاغطة وتحقيق الاتزان.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-[#26332D] dark:text-[#E8EDE9]">
+              1. ما الموقف الذي أثار هذا الحوار داخلك؟ (اختياري):
+            </label>
+            <input
+              type="text"
+              value={egoSituation}
+              onChange={(e) => setEgoSituation(e.target.value)}
+              placeholder="مثال: موقف في العمل أو تحدٍ شخصي..."
+              className="w-full px-4 py-2.5 rounded-xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] text-xs focus:outline-none focus:ring-2 focus:ring-[#355C4A]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-4 rounded-2xl bg-[#E7F0EA]/50 dark:bg-[#1E3329]/40 border border-[#C5DACD] dark:border-[#2F4E3F] space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#355C4A] dark:text-[#A5C3B0]">
+                <span>👶</span>
+                <span>الطفل الداخلي (المشاعر والعفوية أو الخوف)</span>
+              </div>
+              <textarea
+                rows={3}
+                value={childVoice}
+                onChange={(e) => setChildVoice(e.target.value)}
+                placeholder="ماذا يشعر طفلك الداخلي؟ (خائف، مرهق، يريد اللعب أو الاحتواء)..."
+                className="w-full p-3 rounded-xl bg-[#FDFBF7] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] text-xs focus:outline-none focus:ring-2 focus:ring-[#355C4A] resize-none"
+              />
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#E8DDCC]/40 dark:bg-[#1B2420] border border-[#D8CBB6] dark:border-[#2C3A33] space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#26332D] dark:text-[#E8EDE9]">
+                <span>👴</span>
+                <span>الوالد الداخلي (الرسائل، التوجيه، أو النقد)</span>
+              </div>
+              <textarea
+                rows={3}
+                value={parentVoice}
+                onChange={(e) => setParentVoice(e.target.value)}
+                placeholder="ماذا يقول والدك الداخلي؟ (صوت القسوة واللوم، أو صوت الحماية والرعاية)..."
+                className="w-full p-3 rounded-xl bg-[#FDFBF7] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] text-xs focus:outline-none focus:ring-2 focus:ring-[#355C4A] resize-none"
+              />
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#355C4A]/10 dark:bg-[#355C4A]/20 border border-[#355C4A]/30 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#355C4A] dark:text-[#A5C3B0]">
+                <span>🧑</span>
+                <span>الراشد العاقل (الواقع، الاتزان، والحلول)</span>
+              </div>
+              <textarea
+                rows={3}
+                value={adultVoice}
+                onChange={(e) => setAdultVoice(e.target.value)}
+                placeholder="ماذا يقول الراشد العاقل في الحاضر؟ (الحقيقة، احتواء الطفل، وتوجيه الوالد بلطف)..."
+                className="w-full p-3 rounded-xl bg-[#FDFBF7] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] text-xs focus:outline-none focus:ring-2 focus:ring-[#355C4A] resize-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              disabled={!childVoice.trim() && !adultVoice.trim()}
+              className="min-h-[44px] px-6 py-2.5 bg-[#355C4A] hover:bg-[#2A4A3B] disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow transition-colors"
+            >
+              حفظ حوار الأنا الثلاثة في يومياتي
             </button>
           </div>
         </form>

@@ -24,6 +24,7 @@ import {
   LifeBuoy,
   Sparkles,
   BedDouble,
+  Bot,
 } from 'lucide-react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
@@ -103,6 +104,8 @@ import { GentleWeeklyDigest } from './components/GentleWeeklyDigest';
 import { PrintableClinicalReport } from './components/PrintableClinicalReport';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { InstantGroundingDrawer } from './components/InstantGroundingDrawer';
+import { PsychologicalCompanion } from './components/PsychologicalCompanion';
+import { JourneyVisualCalendar } from './components/JourneyVisualCalendar';
 
 type EntryStage = 'welcome' | 'onboarding' | 'app';
 type AppTab =
@@ -202,6 +205,7 @@ export default function App() {
   const [newSleepHours, setNewSleepHours] = useState<number | undefined>(undefined);
   const [newTriggers, setNewTriggers] = useState<string[]>([]);
   const [showGroundingDrawer, setShowGroundingDrawer] = useState(false);
+  const [showCompanionModal, setShowCompanionModal] = useState(false);
 
   // Journey sub-views
   const [journeySubView, setJourneySubView] = useState<'timeline' | 'notes' | 'assessments'>(
@@ -907,6 +911,17 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => setShowCompanionModal(true)}
+            className="min-h-[40px] px-3.5 py-2 text-xs font-bold text-[#355C4A] dark:text-[#A5C3B0] bg-[#E7F0EA] dark:bg-[#1E3329] border border-[#C5DACD] dark:border-[#2F4E3F] hover:bg-[#D5E6DC] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            title="الرفيق النفسي نسيم"
+            aria-label="الرفيق النفسي نسيم"
+          >
+            <Bot className="w-4 h-4 text-[#355C4A] dark:text-[#8FAF9A]" />
+            <span className="hidden sm:inline">الرفيق نسيم</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowGroundingDrawer(true)}
             className="min-h-[40px] px-3 py-2 text-xs font-bold text-[#9B3B48] dark:text-rose-300 bg-[#FBF2F0] dark:bg-rose-950/40 border border-[#E5BFC4] dark:border-rose-800 hover:bg-[#F7E3DF] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
             title="أحتاج تهدئة فورية"
@@ -1024,6 +1039,28 @@ export default function App() {
                   {checkinSavedBanner}
                 </div>
               )}
+            </section>
+
+            {/* Psychological Companion Banner on Home */}
+            <section className="bg-gradient-to-r from-[#355C4A] to-[#2A4A3B] text-white rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
+              <div className="space-y-2 text-right">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">
+                  <Bot className="w-4 h-4" />
+                  <span>الرفيق النفسي الذكي</span>
+                </div>
+                <h3 className="text-xl sm:text-2xl font-extrabold">تحدث مع «نسيم» رفيقك النفسي الهادئ</h3>
+                <p className="text-xs sm:text-sm text-[#D7E6DC] leading-relaxed max-w-xl">
+                  هل تحتاج إلى عوامل تهدئة، مساحة تفريغ، أو إجابات توعوية حول مشاعرك؟ «نسيم» هنا دائماً لدعمك بكل دفء وخصوصية.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCompanionModal(true)}
+                className="min-h-[48px] px-6 py-3 bg-white text-[#355C4A] hover:bg-[#F7F3EA] rounded-2xl text-sm font-bold shadow transition-colors shrink-0 flex items-center gap-2"
+              >
+                <Sparkles className="w-4 h-4 text-[#355C4A]" />
+                <span>ابدأ الحديث مع نسيم</span>
+              </button>
             </section>
 
             {/* 4 Main Cards (PDF Page 7) */}
@@ -1213,6 +1250,11 @@ export default function App() {
                   checkins={data.checkins}
                   notes={data.notes}
                   onOpenExplore={openExploreLibrary}
+                />
+
+                <JourneyVisualCalendar
+                  checkins={data.checkins}
+                  scheduledRelaxation={data.scheduledRelaxation}
                 />
 
                 <MoodTrendChart checkins={data.checkins} />
@@ -1815,6 +1857,17 @@ export default function App() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showCompanionModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-2xl w-full">
+            <PsychologicalCompanion
+              onClose={() => setShowCompanionModal(false)}
+              emergencyHotline={publicConfig.emergencyHotline}
+            />
           </div>
         </div>
       )}

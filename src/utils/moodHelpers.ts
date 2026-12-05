@@ -144,6 +144,28 @@ export function formatArabicDate(dateStr: string): string {
   }
 }
 
+export function detectCrisisKeywords(text: string): boolean {
+  if (!text || typeof text !== 'string') return false;
+  const lower = text.toLowerCase();
+  const crisisTerms = [
+    'انتحار',
+    'أنتحر',
+    'موت',
+    'اموت',
+    'أموت',
+    'مش عايز أعيش',
+    'مش عايزة أعيش',
+    'أخلص من حياتي',
+    'اخلص من حياتي',
+    'أؤذي نفسي',
+    'أذي نفسي',
+    'أذى نفسي',
+    'مش قادر أستحمل',
+    'خلاص تعبت وعايز أخلص',
+  ];
+  return crisisTerms.some((term) => lower.includes(term));
+}
+
 export function formatRelativeArabicDay(dateStr: string): string {
   try {
     const target = parseDateInput(dateStr);
@@ -166,3 +188,4 @@ export function formatRelativeArabicDay(dateStr: string): string {
     return dateStr;
   }
 }
+
