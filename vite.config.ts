@@ -12,7 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'og-share.jpg', '.well-known/assetlinks.json'],
         manifest: {
           id: '/',
           name: 'نسمة الحياة — مساحة آمنة تفهمك وتساندك',
@@ -21,10 +21,35 @@ export default defineConfig(() => {
           theme_color: '#355C4A',
           background_color: '#F7F3EA',
           display: 'standalone',
+          orientation: 'portrait',
+          categories: ['health', 'lifestyle', 'medical'],
           dir: 'rtl',
           lang: 'ar',
           start_url: '/',
           scope: '/',
+          shortcuts: [
+            {
+              name: 'خد نفس الآن',
+              short_name: 'خد نفس',
+              description: 'ابدأ تمرين تنفس وتهدئة فوري',
+              url: '/?tab=relaxation',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'أفهم نفسي',
+              short_name: 'المكتبة',
+              description: 'تصفح المواضيع التوعوية وأدوات الوعي',
+              url: '/?tab=explore',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'قيّم حالتك',
+              short_name: 'تقييم ذاتي',
+              description: 'فحص أولي غير تشخيصي لحالتك',
+              url: '/?tab=assessments',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',

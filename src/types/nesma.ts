@@ -188,6 +188,7 @@ export interface ContentItem {
   updatedAt: string;
   exerciseSteps?: string[];
   recommendedToolNote?: string;
+  youtubeId?: string;
 }
 
 export type StaffRoleType =
@@ -245,6 +246,29 @@ export interface LaunchReadinessChecklist {
   updatedBy: string;
   updatedAt: string;
 }
+
+export type CampaignEventType =
+  | 'landing_visit'
+  | 'topic_view'
+  | 'breathing_started'
+  | 'assessment_completed'
+  | 'checkin_logged'
+  | 'share_clicked'
+  | 'account_connected';
+
+export interface CampaignEventRecord {
+  id: string;
+  sessionKey: string;
+  eventType: CampaignEventType;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  landingTarget: string;
+  topicId?: string;
+  referrerHost: string;
+  createdAt: string;
+}
+
 
 
 

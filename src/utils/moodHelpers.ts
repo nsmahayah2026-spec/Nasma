@@ -1,4 +1,4 @@
-import { MoodValue, NoteCategory } from '../types/nesma';
+import { Checkin, MoodValue, NoteCategory } from '../types/nesma';
 
 export interface MoodMeta {
   label: string;
@@ -187,5 +187,85 @@ export function formatRelativeArabicDay(dateStr: string): string {
   } catch {
     return dateStr;
   }
+}
+
+export interface NasimProactiveHint {
+  id: string;
+  title: string;
+  message: string;
+  suggestedEgoState: 'balanced' | 'child' | 'adult' | 'parent';
+  suggestedPrompt: string;
+  ctaLabel: string;
+  secondaryAction?: 'relaxation' | 'tools';
+  secondaryLabel?: string;
+}
+
+export function getNasimProactiveHint(checkins: Checkin[]): NasimProactiveHint | null {
+  if (!checkins || checkins.length === 0) return null;
+
+  const recent = checkins.slice(0, 5);
+  const lowEnergyCount = recent.filter(
+    (c) => c.moodValue === 'exhausted' || c.moodValue === 'not_good'
+  ).length;
+
+  const sleepEntries = recent.filter((c) => typeof c.sleepHours === 'number');
+  const avgSleep =
+    sleepEntries.length >= 2
+      ? sleepEntries.reduce((sum, c) => sum + (c.sleepHours ?? 0), 0) / sleepEntries.length
+      : null;
+
+  const triggerCounts: Record<string, number> = {};
+  recent.forEach((c) => {
+    c.triggers?.forEach((t) => {
+      triggerCounts[t] = (triggerCounts[t] || 0) + 1;
+    });
+  });
+  const topTrigger = Object.entries(triggerCounts).sort((a, b) => b[1] - a[1])[0];
+
+  if (lowEnergyCount >= 2 || (avgSleep !== null && avgSleep < 6)) {
+    return {
+      id: 'hint_low_energy',
+      title: 'تلميح هادئ من نسيم · رعاية طاقتك',
+      message:
+        avgSleep !== null && avgSleep < 6
+          ? `لاحظت أن ساعات نومك الأخيرة كانت أقل من المعتاد (${avgSleep.toFixed(1)} س تقريباً) مع بعض الإرهاق. لست مطالباً بالإنجاز الكامل اليوم؛ خطوة تهدئة صغيرة تكفي.`
+          : 'لاحظت تكرار الشعور بالإرهاق أو انخفاض الطاقة في تسجيلاتك الأخيرة. هل نمنح «طفلك الداخلي» مساحة راحة لطيفة الآن؟',
+      suggestedEgoState: 'child',
+      suggestedPrompt: 'أشعر بانخفاض في طاقتي وإرهاق متكرر هذه الأيام، أحتاج كلمات احتواء وخطوة تهدئة خفيفة.',
+      ctaLabel: 'تحدث مع نسيم (الطفل الداخلي)',
+      secondaryAction: 'relaxation',
+      secondaryLabel: 'جلسة تهدئة سريعة',
+    };
+  }
+
+  if (topTrigger && topTrigger[1] >= 2) {
+    return {
+      id: 'hint_recurring_trigger',
+      title: 'ملاحظة لطيفة من نسيم · نمط متكرر',
+      message: `تكرر عامل «${topTrigger[0]}» في تسجيلاتك الأخيرة. التوقف لحظة لتفكيك هذا الضغط مع «الراشد العاقل» قد يخفف ثقله عليك.`,
+      suggestedEgoState: 'adult',
+      suggestedPrompt: `تكرر عندي عامل «${topTrigger[0]}» مؤخراً، كيف أتعامل معه بواقعية وهدوء دون استنزاف؟`,
+      ctaLabel: 'استشر نسيم (الراشد العاقل)',
+      secondaryAction: 'tools',
+      secondaryLabel: 'أداة فك العقدة',
+    };
+  }
+
+  const calmGoodCount = recent.filter(
+    (c) => c.moodValue === 'calm' || c.moodValue === 'good'
+  ).length;
+  if (calmGoodCount >= 3) {
+    return {
+      id: 'hint_steady_calm',
+      title: 'رسالة تشجيع هادئة من نسيم',
+      message:
+        'استقرارك الملحوظ في التسجيلات الأخيرة يعكس وعيك الجميل بنفسك. احتفظ بهذه المساحة الآمنة وشاركني كيف تحافظ على توازنك.',
+      suggestedEgoState: 'parent',
+      suggestedPrompt: 'ألاحظ استقراراً جيداً في مزاجي مؤخراً، ما هي العادات اللطيفة التي تساعدني على استمراره؟',
+      ctaLabel: 'شارك نسيم تأملك',
+    };
+  }
+
+  return null;
 }
 

@@ -20,6 +20,7 @@ interface LandingShowcaseProps {
   publicConfig?: AppPublicConfig;
   onUpdateChoices: (choices: string[]) => void;
   onNavigateApp: (tab: 'home' | 'explore' | 'relaxation' | 'assessments' | 'support' | 'journey') => void;
+  onTrackShare?: () => void;
 }
 
 const FEATURED_QUOTE = 'كثيرون يعيشون الحياة... ولكن قليلون يستمتعون بها';
@@ -29,12 +30,14 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({
   publicConfig,
   onUpdateChoices,
   onNavigateApp,
+  onTrackShare,
 }) => {
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
-  const shareUrl =
+  const rawShareBase =
     publicConfig?.publicShareUrl ||
     (typeof window !== 'undefined' ? window.location.origin : '');
+  const shareUrl = `${rawShareBase.replace(/\/+$/, '')}/?utm_source=web_share&utm_medium=referral`;
 
   const toggleChoice = (choice: string) => {
     const exists = currentChoices.includes(choice);
@@ -46,6 +49,7 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({
   const handleDownloadCard = async () => {
     const ok = await downloadSerenityCardImage('نسمة الحياة · تذكير لطيف', FEATURED_QUOTE);
     if (ok) {
+      onTrackShare?.();
       setShareFeedback('تم تنزيل البطاقة كصورة جاهزة للمشاركة');
       setTimeout(() => setShareFeedback(null), 3000);
     }
@@ -54,12 +58,14 @@ export const LandingShowcase: React.FC<LandingShowcaseProps> = ({
   const handleCopyQuote = async () => {
     const ok = await copySerenityText(FEATURED_QUOTE);
     if (ok) {
+      onTrackShare?.();
       setShareFeedback('تم نسخ العبارة إلى الحافظة');
       setTimeout(() => setShareFeedback(null), 2500);
     }
   };
 
   const handleShareApp = async () => {
+    onTrackShare?.();
     const text =
       'أشاركك مساحة «نسمة الحياة» العربية الهادئة للتوعية النفسية وتمارين التهدئة بدون أحكام أو تشخيص:';
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {

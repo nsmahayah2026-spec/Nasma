@@ -318,6 +318,23 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCampaignEvent(data, eventId) {
+      return data.keys().hasAll(['id', 'sessionKey', 'eventType', 'utmSource', 'utmMedium', 'utmCampaign', 'landingTarget', 'referrerHost', 'createdAt'])
+        && data.keys().hasOnly(['id', 'sessionKey', 'eventType', 'utmSource', 'utmMedium', 'utmCampaign', 'landingTarget', 'topicId', 'referrerHost', 'createdAt'])
+        && data.id == eventId
+        && isValidId(data.id)
+        && isValidId(data.sessionKey)
+        && data.sessionKey.size() >= 6 && data.sessionKey.size() <= 64
+        && data.eventType in ['landing_visit', 'topic_view', 'breathing_started', 'assessment_completed', 'checkin_logged', 'share_clicked', 'account_connected']
+        && data.utmSource is string && data.utmSource.size() >= 1 && data.utmSource.size() <= 60
+        && data.utmMedium is string && data.utmMedium.size() >= 1 && data.utmMedium.size() <= 60
+        && data.utmCampaign is string && data.utmCampaign.size() >= 1 && data.utmCampaign.size() <= 80
+        && data.landingTarget is string && data.landingTarget.size() >= 1 && data.landingTarget.size() <= 80
+        && (!('topicId' in data) || (data.topicId is string && data.topicId.size() <= 80))
+        && data.referrerHost is string && data.referrerHost.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
     // ==================== COLLECTION RULES ====================
 
     // 1. Users (Public-safe account record + owner/admin read)
@@ -621,6 +638,17 @@ service cloud.firestore {
         && isValidLaunchReadiness(incoming())
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 15. Campaign Attribution & Funnel Analytics (Privacy-safe, non-PII, append-only)
+    match /campaign_events/{eventId} {
+      allow get: if isValidId(eventId) && (isSuperAdmin() || isSupportSupervisor());
+      allow list: if isSuperAdmin() || isSupportSupervisor();
+      allow create: if isValidId(eventId)
+        && isValidCampaignEvent(incoming(), eventId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
       allow delete: if false;
     }
   }

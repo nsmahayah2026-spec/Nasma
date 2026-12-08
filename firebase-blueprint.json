@@ -264,6 +264,24 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "catalogSeeded", "supportTeamStaffed", "dpoEmailVerified", "hotlineVerified", "legalPolicyReviewed", "customDomainAuthorized", "updatedBy", "updatedAt"]
+    },
+    "CampaignEvent": {
+      "title": "CampaignEvent",
+      "description": "Privacy-safe, non-PII UTM campaign attribution and funnel conversion telemetry event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionKey": { "type": "string", "minLength": 6, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": { "type": "string", "enum": ["landing_visit", "topic_view", "breathing_started", "assessment_completed", "checkin_logged", "share_clicked", "account_connected"] },
+        "utmSource": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "utmMedium": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "utmCampaign": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "landingTarget": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "topicId": { "type": "string", "maxLength": 80 },
+        "referrerHost": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sessionKey", "eventType", "utmSource", "utmMedium", "utmCampaign", "landingTarget", "referrerHost", "createdAt"]
     }
   },
   "firestore": {
@@ -330,6 +348,10 @@
     "/app_config/readiness": {
       "schema": { "$ref": "#/entities/LaunchReadiness" },
       "description": "Section 36 launch readiness checklist."
+    },
+    "/campaign_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CampaignEvent" },
+      "description": "Privacy-safe UTM campaign attribution and conversion funnel events."
     }
   }
 }

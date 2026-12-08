@@ -10,12 +10,14 @@ interface Message {
   egoStateBadge?: string;
 }
 
+export type EgoStateMode = 'balanced' | 'child' | 'adult' | 'parent';
+
 interface PsychologicalCompanionProps {
   onClose?: () => void;
   emergencyHotline?: string;
+  initialEgoState?: EgoStateMode;
+  initialPrompt?: string;
 }
-
-type EgoStateMode = 'balanced' | 'child' | 'adult' | 'parent';
 
 const EGO_STATE_CONFIGS: Record<
   EgoStateMode,
@@ -65,6 +67,8 @@ const QUICK_PROMPTS = [
 export const PsychologicalCompanion: React.FC<PsychologicalCompanionProps> = ({
   onClose,
   emergencyHotline = '16328',
+  initialEgoState = 'balanced',
+  initialPrompt = '',
 }) => {
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -72,13 +76,13 @@ export const PsychologicalCompanion: React.FC<PsychologicalCompanionProps> = ({
       sender: 'companion',
       text: 'أهلاً بك. أنا «نسيم»، رفيقك النفسي. يمكنك في الأعلى التبديل الفوري بين حالات الأنا (الطفل، الراشد، الوالد) لتختار النبرة والدعم المناسب لحالتك الآن.',
       timestamp: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
-      egoStateBadge: '✨ نسيم المتوازن',
+      egoStateBadge: `${EGO_STATE_CONFIGS[initialEgoState].icon} ${EGO_STATE_CONFIGS[initialEgoState].label}`,
     },
   ]);
-  const [inputMessage, setInputMessage] = useState('');
+  const [inputMessage, setInputMessage] = useState(initialPrompt);
   const [isTyping, setIsTyping] = useState(false);
   const [showCrisisBanner, setShowCrisisBanner] = useState(false);
-  const [egoStateMode, setEgoStateMode] = useState<EgoStateMode>('balanced');
+  const [egoStateMode, setEgoStateMode] = useState<EgoStateMode>(initialEgoState);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {

@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -18,6 +19,8 @@ import {
   AppPublicConfig,
   Assessment,
   AuditLogEntry,
+  CampaignEventRecord,
+  CampaignEventType,
   Checkin,
   ContentCategory,
   ContentItem,
@@ -682,7 +685,13 @@ export function subscribePublishedContent(
       const items = snap.docs.map((d) => mapContentDoc(d.id, d.data()));
       onItems(items);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path)
+    (err) => {
+      if ((err as { code?: string })?.code === 'unavailable') {
+        console.warn('Firestore temporarily unavailable for public content; using baseline catalog.');
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
   );
 }
 
@@ -1078,7 +1087,14 @@ export function subscribePublicAppConfig(
         updatedAt: toIsoString(raw.updatedAt),
       });
     },
-    (err) => handleFirestoreError(err, OperationType.GET, path)
+    (err) => {
+      if ((err as { code?: string })?.code === 'unavailable') {
+        console.warn('Firestore temporarily unavailable for public config; using defaults.');
+        onConfig(DEFAULT_PUBLIC_CONFIG);
+        return;
+      }
+      handleFirestoreError(err, OperationType.GET, path);
+    }
   );
 }
 
@@ -1167,4 +1183,67 @@ export async function saveLaunchReadinessCloud(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+// ==================== CAMPAIGN ATTRIBUTION & FUNNEL ANALYTICS ====================
+
+export async function recordCampaignEventCloud(event: CampaignEventRecord): Promise<void> {
+  const safeId = toSafeFirestoreId(event.id, 'ce');
+  const safeSession = toSafeFirestoreId(event.sessionKey, 'sess').slice(0, 64);
+  const path = `campaign_events/${safeId}`;
+  try {
+    const payload: Record<string, unknown> = {
+      id: safeId,
+      sessionKey: safeSession.length >= 6 ? safeSession : `sess_${Date.now()}`,
+      eventType: event.eventType,
+      utmSource: clampStr(event.utmSource, 60, 'direct'),
+      utmMedium: clampStr(event.utmMedium, 60, 'organic'),
+      utmCampaign: clampStr(event.utmCampaign, 80, 'organic_browse'),
+      landingTarget: clampStr(event.landingTarget, 80, 'home'),
+      referrerHost: clampStr(event.referrerHost, 100, 'direct'),
+      createdAt: serverTimestamp(),
+    };
+    if (event.topicId && event.topicId.trim()) {
+      payload.topicId = clampStr(event.topicId, 80);
+    }
+    await setDoc(doc(db, 'campaign_events', safeId), payload);
+  } catch (error) {
+    // Non-blocking telemetry: log warning if offline or temporarily unavailable
+    console.warn('Campaign telemetry write skipped:', path, error);
+  }
+}
+
+export function subscribeCampaignEventsForStaff(
+  onEvents: (events: CampaignEventRecord[]) => void
+): () => void {
+  const path = 'campaign_events';
+  return onSnapshot(
+    query(collection(db, 'campaign_events'), orderBy('createdAt', 'desc'), limit(250)),
+    (snap) => {
+      const events: CampaignEventRecord[] = snap.docs.map((d) => {
+        const raw = d.data();
+        return {
+          id: String(raw.id || d.id),
+          sessionKey: String(raw.sessionKey || ''),
+          eventType: String(raw.eventType || 'landing_visit') as CampaignEventType,
+          utmSource: String(raw.utmSource || 'direct'),
+          utmMedium: String(raw.utmMedium || 'organic'),
+          utmCampaign: String(raw.utmCampaign || 'organic_browse'),
+          landingTarget: String(raw.landingTarget || 'home'),
+          topicId: raw.topicId ? String(raw.topicId) : undefined,
+          referrerHost: String(raw.referrerHost || 'direct'),
+          createdAt: toIsoString(raw.createdAt),
+        };
+      });
+      onEvents(events);
+    },
+    (err) => {
+      if ((err as { code?: string })?.code === 'unavailable') {
+        console.warn('Firestore temporarily unavailable for campaign events.');
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
+  );
+}
+
 

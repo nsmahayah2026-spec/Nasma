@@ -15,7 +15,7 @@ import {
   Sparkles,
   PhoneCall,
   Image as ImageIcon,
-  Loader2,
+  Brain,
 } from 'lucide-react';
 import { AppPublicConfig, InnerSafetySummary, ScheduledRelaxation } from '../types/nesma';
 import { downloadSerenityCardImage } from '../utils/shareCard';
@@ -26,17 +26,21 @@ import {
   playSoftBreathChime,
   startSoothingAmbientNoise,
 } from '../utils/soothingAudio';
+import { MoodMusicStudio } from './MoodMusicStudio';
+import nesmaHeroBanner from '../assets/images/nesma_hero_banner_1796497252877.jpg';
 
 interface SerenityCornerProps {
   innerSafetySummaries: InnerSafetySummary[];
   scheduledRelaxation: ScheduledRelaxation[];
   publicConfig?: AppPublicConfig;
   showSpiritualSection?: boolean;
+  latestMoodValue?: string;
   onSaveSafetySummary: (summary: InnerSafetySummary) => void;
   onAddScheduledRelaxation: (item: ScheduledRelaxation) => void;
   onToggleRelaxationToday: (id: string) => void;
   onSaveMusicNote: (piece: string, feeling: string) => void;
   onRecordPostSessionFeeling: (sessionTitle: string, feeling: string) => void;
+  onOpenGames?: () => void;
 }
 
 const BREATHE_PRESETS = [
@@ -82,35 +86,61 @@ const BREATHE_PRESETS = [
   },
 ] as const;
 
-const NATURE_IMAGE_PRESETS = [
+const NATURE_VISUAL_SCENES = [
   {
+    id: 'forest',
     title: 'غابة صنوبر ضبابية',
-    prompt: 'A serene and peaceful misty pine forest at dawn, soft morning golden light filtering through trees, calming natural landscape, gentle atmosphere, high resolution photography',
+    caption: 'تنفس ببطء مع ضوء الفجر بين أشجار الصنوبر الهادئة',
+    gradientFrom: '#1E3A2F',
+    gradientVia: '#355C4A',
+    gradientTo: '#C7DCD0',
   },
   {
+    id: 'lake',
     title: 'بحيرة جبلية هادئة',
-    prompt: 'A calm crystal clear mountain lake reflecting snow-capped peaks and serene blue sky, peaceful nature landscape, tranquil water surface, soft lighting',
+    caption: 'راقب سكون الماء الصافي ودع أفكارك تستقر برفق',
+    gradientFrom: '#1C3642',
+    gradientVia: '#3F6E7A',
+    gradientTo: '#D7E7EC',
   },
   {
+    id: 'sunset',
     title: 'شاطئ هادئ عند الغروب',
-    prompt: 'A peaceful tranquil sandy beach at sunset, gentle pastel orange and soft purple sky, calm calming ocean waves softly kissing the shore',
+    caption: 'أنهِ تعب يومك مع أمواج الغروب الدافئة والسماء الهادئة',
+    gradientFrom: '#4A2F3A',
+    gradientVia: '#9A6B5C',
+    gradientTo: '#F4D5B8',
   },
   {
+    id: 'lavender',
     title: 'حقل لافندر تحت القمر',
-    prompt: 'A serene blooming lavender field under a soft moonlight night sky, gentle breeze, peaceful calming night landscape, soothing ambient tones',
+    caption: 'سكينة ليلية ناعمة تهيئ ذهنك وجسدك لراحة أعمق',
+    gradientFrom: '#1E1D33',
+    gradientVia: '#463F6B',
+    gradientTo: '#C8BFE0',
   },
-];
+  {
+    id: 'meadow',
+    title: 'واحة نسمة الحياة',
+    caption: 'مشهد طبيعي مريح مدمج لتهدئة العينين قبل التأمل',
+    gradientFrom: '#26332D',
+    gradientVia: '#355C4A',
+    gradientTo: '#E8DDCC',
+  },
+] as const;
 
 export const SerenityCorner: React.FC<SerenityCornerProps> = ({
   innerSafetySummaries,
   scheduledRelaxation,
   publicConfig,
   showSpiritualSection = true,
+  latestMoodValue,
   onSaveSafetySummary,
   onAddScheduledRelaxation,
   onToggleRelaxationToday,
   onSaveMusicNote,
   onRecordPostSessionFeeling,
+  onOpenGames,
 }) => {
   const visiblePresets = useMemo(
     () =>
@@ -129,36 +159,13 @@ export const SerenityCorner: React.FC<SerenityCornerProps> = ({
   const [volume, setVolume] = useState(0.4);
   const [showPostCheckin, setShowPostCheckin] = useState(false);
   const [postFeelingSaved, setPostFeelingSaved] = useState<string | null>(null);
+  const [musicStopSignal, setMusicStopSignal] = useState(0);
 
-  // Visual Nature Image Generation state
-  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
-  const [generatedImageUrl, setGeneratedImageUrl] = useState<string | null>(null);
-  const [imageError, setImageError] = useState<string | null>(null);
-  const [selectedImagePrompt, setSelectedImagePrompt] = useState(NATURE_IMAGE_PRESETS[0].prompt);
-
-  const handleGenerateNatureImage = async (promptToUse?: string) => {
-    const prompt = promptToUse || selectedImagePrompt;
-    if (!prompt.trim()) return;
-    setIsGeneratingImage(true);
-    setImageError(null);
-    try {
-      const res = await fetch('/api/gemini/generate-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, aspectRatio: '16:9' }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'فشل توليد الصورة');
-      }
-      setGeneratedImageUrl(data.imageUrl);
-      showSuccess('تم توليد صورة الطبيعة المريحة بنجاح');
-    } catch (err: any) {
-      setImageError(err.message || 'حدث خطأ أثناء توليد الصورة');
-    } finally {
-      setIsGeneratingImage(false);
-    }
-  };
+  // Built-in instant visual nature meditation state (no paid API required)
+  const [selectedVisualId, setSelectedVisualId] =
+    useState<(typeof NATURE_VISUAL_SCENES)[number]['id']>('forest');
+  const activeVisualScene =
+    NATURE_VISUAL_SCENES.find((s) => s.id === selectedVisualId) || NATURE_VISUAL_SCENES[0];
 
   const noiseHandleRef = useRef<AmbientNoiseHandle | null>(null);
 
@@ -345,6 +352,7 @@ export const SerenityCorner: React.FC<SerenityCornerProps> = ({
         setElapsedSec(0);
       }
       setPostFeelingSaved(null);
+      setMusicStopSignal((s) => s + 1);
       setIsAudioPlaying(true);
       startAmbientAudio(selectedPreset.freq, volume);
     }
@@ -423,7 +431,7 @@ export const SerenityCorner: React.FC<SerenityCornerProps> = ({
         <div>
           <h2 className="text-2xl font-extrabold text-[#26332D] dark:text-white">خد نفس...</h2>
           <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] mt-1">
-            مش لازم تحل كل حاجة دلوقتي. اختر جلسة تهدئة أو تمرين تنفس هادئ.
+            مش لازم تحل كل حاجة دلوقتي. استمع لقوائم الموسيقى والأغاني التشجيعية حسب مزاجك، أو اختر جلسة تهدئة وتنفس هادئ.
           </p>
         </div>
         {feedbackBanner && (
@@ -562,92 +570,142 @@ export const SerenityCorner: React.FC<SerenityCornerProps> = ({
         </div>
       </div>
 
-      {/* Visual Nature Meditation Generator */}
+      {/* Mood-Based Music & Uplifting Songs Studio */}
+      <MoodMusicStudio
+        latestMoodValue={latestMoodValue}
+        stopSignal={musicStopSignal}
+        onPlaybackStart={() => {
+          setIsAudioPlaying(false);
+          stopAmbientAudio();
+        }}
+        onSaveMusicNote={onSaveMusicNote}
+        onRecordPostSessionFeeling={onRecordPostSessionFeeling}
+        onNotify={showSuccess}
+      />
+
+      {/* Built-in Instant Visual Nature Meditation Gallery */}
       <div className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-6 sm:p-8 border border-[#E8DDCC] dark:border-[#2C3A33] shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-[#355C4A] dark:text-[#A5C3B0] text-sm font-bold">
               <ImageIcon className="w-5 h-5" />
-              <h3>استرخاء بصري — توليد مشهد طبيعي مريح</h3>
+              <h3>استرخاء بصري — مشاهد طبيعية هادئة للتأمل</h3>
             </div>
             <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] mt-1">
-              اختر نمط الطبيعة الهادئ الذي يريح عينيك قبل بدء تمرين التنفس أو التأمل.
+              اختر منظراً طبيعياً مريحاً للعينين لترافقك أجواؤه أثناء تمرين التنفس أو الاستماع للموسيقى.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {NATURE_IMAGE_PRESETS.map((item) => {
-            const active = selectedImagePrompt === item.prompt;
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {NATURE_VISUAL_SCENES.map((scene) => {
+            const active = selectedVisualId === scene.id;
             return (
               <button
-                key={item.title}
+                key={scene.id}
                 type="button"
-                onClick={() => {
-                  setSelectedImagePrompt(item.prompt);
-                  handleGenerateNatureImage(item.prompt);
-                }}
-                disabled={isGeneratingImage}
+                onClick={() => setSelectedVisualId(scene.id)}
                 className={`p-3.5 rounded-2xl border text-right transition-colors space-y-1 ${
                   active
                     ? 'bg-[#355C4A] text-white border-[#355C4A] shadow-sm'
                     : 'bg-[#F7F3EA]/70 dark:bg-[#121815] text-[#26332D] dark:text-[#E8EDE9] border-[#E8DDCC] dark:border-[#2C3A33] hover:border-[#8FAF9A]'
                 }`}
               >
-                <p className="text-xs font-bold">{item.title}</p>
+                <p className="text-xs font-bold">{scene.title}</p>
                 <p className={`text-[11px] line-clamp-1 ${active ? 'text-[#D7E6DC]' : 'text-[#7D8C84]'}`}>
-                  تأمل بصري هادئ
+                  تأمل بصري فوري
                 </p>
               </button>
             );
           })}
         </div>
 
-        {generatedImageUrl && (
-          <div className="relative rounded-2xl overflow-hidden border border-[#E8DDCC] dark:border-[#2C3A33] bg-black/5 aspect-video flex items-center justify-center">
+        <div className="relative rounded-2xl overflow-hidden border border-[#E8DDCC] dark:border-[#2C3A33] aspect-video max-h-[340px] w-full flex items-center justify-center">
+          {selectedVisualId === 'meadow' ? (
             <img
-              src={generatedImageUrl}
-              alt="مشهد طبيعي مريح للتأمل البصري"
-              className="w-full h-full object-cover animate-fadeIn"
+              src={nesmaHeroBanner}
+              alt={activeVisualScene.title}
+              className="w-full h-full object-cover"
             />
-            <div className="absolute bottom-3 right-3 bg-black/60 backdrop-blur-md text-white text-[11px] px-3 py-1 rounded-xl">
-              مشهد طبيعي مخصص للتأمل والسكينة
-            </div>
-          </div>
-        )}
+          ) : (
+            <svg
+              viewBox="0 0 1200 675"
+              className="w-full h-full object-cover"
+              role="img"
+              aria-label={activeVisualScene.title}
+            >
+              <defs>
+                <linearGradient id={`sky-${activeVisualScene.id}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={activeVisualScene.gradientFrom} />
+                  <stop offset="55%" stopColor={activeVisualScene.gradientVia} />
+                  <stop offset="100%" stopColor={activeVisualScene.gradientTo} />
+                </linearGradient>
+                <radialGradient id={`glow-${activeVisualScene.id}`} cx="50%" cy="38%" r="42%">
+                  <stop offset="0%" stopColor="#FFF8EA" stopOpacity="0.55" />
+                  <stop offset="100%" stopColor="#FFF8EA" stopOpacity="0" />
+                </radialGradient>
+              </defs>
 
-        {imageError && (
-          <div className="p-3 rounded-xl bg-[#FBF2F0] dark:bg-rose-950/30 border border-[#E5BFC4] text-xs text-[#7D2B36] dark:text-rose-200">
-            {imageError}
-          </div>
-        )}
+              <rect width="1200" height="675" fill={`url(#sky-${activeVisualScene.id})`} />
+              <circle cx="600" cy="255" r="260" fill={`url(#glow-${activeVisualScene.id})`} />
 
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-          <input
-            type="text"
-            value={selectedImagePrompt}
-            onChange={(e) => setSelectedImagePrompt(e.target.value)}
-            placeholder="أو اكتب وصفاً خاصاً لمشهد طبيعي مريح..."
-            className="w-full sm:flex-1 px-4 py-2.5 rounded-xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] text-xs focus:outline-none focus:ring-2 focus:ring-[#355C4A]"
-          />
-          <button
-            type="button"
-            onClick={() => handleGenerateNatureImage()}
-            disabled={isGeneratingImage || !selectedImagePrompt.trim()}
-            className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 bg-[#355C4A] hover:bg-[#2A4A3B] disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow transition-colors flex items-center justify-center gap-2 shrink-0"
-          >
-            {isGeneratingImage ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>جاري توليد المشهد...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4" />
-                <span>توليد المشهد البصري</span>
-              </>
-            )}
-          </button>
+              {selectedVisualId === 'lavender' && (
+                <g fill="#FFFDF5" opacity="0.75">
+                  <circle cx="880" cy="145" r="36" />
+                  <circle cx="220" cy="110" r="2" />
+                  <circle cx="340" cy="80" r="2.5" />
+                  <circle cx="510" cy="130" r="2" />
+                  <circle cx="710" cy="95" r="2.5" />
+                  <circle cx="1010" cy="190" r="2" />
+                </g>
+              )}
+
+              {selectedVisualId === 'sunset' && (
+                <circle cx="600" cy="340" r="68" fill="#FDE6C4" opacity="0.88" />
+              )}
+
+              {/* Distant mountains / horizon silhouettes */}
+              <path
+                d="M0 440 Q180 350 380 410 T760 390 T1200 430 L1200 675 L0 675 Z"
+                fill={activeVisualScene.gradientVia}
+                opacity="0.65"
+              />
+              <path
+                d="M0 500 Q260 440 520 490 T960 470 T1200 505 L1200 675 L0 675 Z"
+                fill={activeVisualScene.gradientFrom}
+                opacity="0.82"
+              />
+
+              {/* Foreground serene hills or lake reflection */}
+              {selectedVisualId === 'lake' ? (
+                <g>
+                  <rect x="0" y="490" width="1200" height="185" fill="#234857" opacity="0.78" />
+                  <ellipse cx="600" cy="545" rx="280" ry="8" fill="#E6F3F6" opacity="0.28" />
+                  <ellipse cx="580" cy="580" rx="190" ry="5" fill="#E6F3F6" opacity="0.22" />
+                  <ellipse cx="620" cy="615" rx="130" ry="4" fill="#E6F3F6" opacity="0.16" />
+                </g>
+              ) : (
+                <path
+                  d="M0 565 Q300 520 620 565 T1200 550 L1200 675 L0 675 Z"
+                  fill={activeVisualScene.gradientFrom}
+                />
+              )}
+
+              {/* Pine tree silhouettes for forest */}
+              {selectedVisualId === 'forest' && (
+                <g fill="#172B23" opacity="0.9">
+                  <polygon points="120,580 155,440 190,580" />
+                  <polygon points="210,595 250,420 290,595" />
+                  <polygon points="910,590 950,430 990,590" />
+                  <polygon points="1010,585 1055,405 1100,585" />
+                </g>
+              )}
+            </svg>
+          )}
+
+          <div className="absolute bottom-3 right-3 left-3 sm:left-auto bg-black/55 backdrop-blur-md text-white text-xs px-4 py-2 rounded-xl flex items-center justify-between gap-2">
+            <span>{activeVisualScene.title} — {activeVisualScene.caption}</span>
+          </div>
         </div>
       </div>
 
@@ -1001,6 +1059,16 @@ export const SerenityCorner: React.FC<SerenityCornerProps> = ({
               <Download className="w-4 h-4 text-[#355C4A] dark:text-[#8FAF9A]" />
               <span>حفظ كصورة للمشاركة</span>
             </button>
+            {onOpenGames && (
+              <button
+                type="button"
+                onClick={onOpenGames}
+                className="min-h-[40px] px-4 py-2 bg-[#E7F0EA] dark:bg-[#1E3329] border border-[#C5DACD] dark:border-[#2F4E3F] hover:border-[#355C4A] text-[#355C4A] dark:text-[#A5C3B0] rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5"
+              >
+                <Brain className="w-4 h-4" />
+                <span>ألعاب الذكاء والتسلية</span>
+              </button>
+            )}
             <span className="inline-flex items-center gap-1 text-[11px] text-[#7D8C84]">
               <Sparkles className="w-3.5 h-3.5" />
               تذكرة غير علاجية

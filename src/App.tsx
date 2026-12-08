@@ -25,6 +25,7 @@ import {
   Sparkles,
   BedDouble,
   Bot,
+  Brain,
 } from 'lucide-react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
@@ -32,6 +33,8 @@ import {
   AppPublicConfig,
   Assessment,
   AuditLogEntry,
+  CampaignEventRecord,
+  CampaignEventType,
   Checkin,
   ContentItem,
   InnerSafetySummary,
@@ -53,6 +56,7 @@ import {
   DEFAULT_PUBLIC_CONFIG,
   deleteCheckinCloud,
   deleteNoteCloud,
+  recordCampaignEventCloud,
   resolveEffectiveStaffRole,
   saveAssessmentCloud,
   saveCheckinCloud,
@@ -65,6 +69,7 @@ import {
   subscribeAllContentForStaff,
   subscribeAllSupportRequestsForStaff,
   subscribeAuditLogs,
+  subscribeCampaignEventsForStaff,
   subscribeLaunchReadiness,
   subscribePublicAppConfig,
   subscribePublishedContent,
@@ -73,6 +78,13 @@ import {
   syncUserAccountRecords,
   updateSupportRequestStatusCloud,
 } from './services/firestoreService';
+import { applyDynamicSeo, syncBrowserUrlForView } from './utils/seoManager';
+import {
+  appendLocalCampaignEvent,
+  createCampaignEventPayload,
+  initOrGetCampaignAttribution,
+  markSessionEventOnce,
+} from './utils/campaignAnalytics';
 import {
   CHECKIN_TRIGGER_OPTIONS,
   classifyNote,
@@ -80,6 +92,7 @@ import {
   formatRelativeArabicDay,
   getLocalDateKey,
   getMoodMeta,
+  getNasimProactiveHint,
   NOTE_CATEGORY_FILTERS,
 } from './utils/moodHelpers';
 import {
@@ -104,8 +117,9 @@ import { GentleWeeklyDigest } from './components/GentleWeeklyDigest';
 import { PrintableClinicalReport } from './components/PrintableClinicalReport';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { InstantGroundingDrawer } from './components/InstantGroundingDrawer';
-import { PsychologicalCompanion } from './components/PsychologicalCompanion';
+import { EgoStateMode, PsychologicalCompanion } from './components/PsychologicalCompanion';
 import { JourneyVisualCalendar } from './components/JourneyVisualCalendar';
+import { BrainGamesHub } from './components/BrainGamesHub';
 
 type EntryStage = 'welcome' | 'onboarding' | 'app';
 type AppTab =
@@ -115,6 +129,7 @@ type AppTab =
   | 'assessments'
   | 'support'
   | 'relaxation'
+  | 'games'
   | 'profile'
   | 'about'
   | 'admin';
@@ -164,6 +179,7 @@ export default function App() {
       'assessments',
       'support',
       'relaxation',
+      'games',
       'profile',
       'about',
     ];
@@ -193,6 +209,7 @@ export default function App() {
   const [staffSupportRequests, setStaffSupportRequests] = useState<SupportRequest[]>([]);
   const [staffRoles, setStaffRoles] = useState<StaffRoleRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [campaignEvents, setCampaignEvents] = useState<CampaignEventRecord[]>([]);
   const [publicConfig, setPublicConfig] = useState<AppPublicConfig>(DEFAULT_PUBLIC_CONFIG);
   const [launchReadiness, setLaunchReadiness] =
     useState<LaunchReadinessChecklist>(DEFAULT_LAUNCH_READINESS);
@@ -206,6 +223,9 @@ export default function App() {
   const [newTriggers, setNewTriggers] = useState<string[]>([]);
   const [showGroundingDrawer, setShowGroundingDrawer] = useState(false);
   const [showCompanionModal, setShowCompanionModal] = useState(false);
+  const [companionInitialEgo, setCompanionInitialEgo] = useState<EgoStateMode>('balanced');
+  const [companionInitialPrompt, setCompanionInitialPrompt] = useState('');
+  const [dismissedHintId, setDismissedHintId] = useState<string | null>(null);
 
   // Journey sub-views
   const [journeySubView, setJourneySubView] = useState<'timeline' | 'notes' | 'assessments'>(
@@ -254,11 +274,29 @@ export default function App() {
     };
   }, []);
 
+  const trackCampaignFunnelEvent = React.useCallback(
+    (eventType: CampaignEventType, topicId?: string) => {
+      const dedupeKey = topicId ? `${eventType}:${topicId}` : eventType;
+      if (!markSessionEventOnce(dedupeKey)) return;
+      const payload = createCampaignEventPayload(eventType, topicId);
+      appendLocalCampaignEvent(payload);
+      void recordCampaignEventCloud(payload);
+    },
+    []
+  );
+
+  // Capture UTM campaign attribution & record landing visit once per session
+  useEffect(() => {
+    initOrGetCampaignAttribution();
+    trackCampaignFunnelEvent('landing_visit', initialDeepLink.topic || undefined);
+  }, [initialDeepLink.topic, trackCampaignFunnelEvent]);
+
   // Firebase Auth listener & RBAC role resolution
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       setAuthUser(fbUser);
       if (fbUser && fbUser.emailVerified) {
+        trackCampaignFunnelEvent('account_connected');
         const role = await resolveEffectiveStaffRole(fbUser);
         setStaffRole(role);
       } else {
@@ -267,10 +305,11 @@ export default function App() {
         setStaffSupportRequests([]);
         setStaffRoles([]);
         setAuditLogs([]);
+        setCampaignEvents([]);
       }
     });
     return () => unsub();
-  }, []);
+  }, [trackCampaignFunnelEvent]);
 
   // Sync user cloud data when signed in & verified
   useEffect(() => {
@@ -331,6 +370,7 @@ export default function App() {
     }
     if (staffRole === 'super_admin' || staffRole === 'support_supervisor') {
       unsubs.push(subscribeAuditLogs(setAuditLogs));
+      unsubs.push(subscribeCampaignEventsForStaff(setCampaignEvents));
     }
     unsubs.push(subscribeLaunchReadiness(setLaunchReadiness));
 
@@ -387,6 +427,7 @@ export default function App() {
     if (authUser?.emailVerified) {
       void saveCheckinCloud(authUser.uid, newEntry);
     }
+    trackCampaignFunnelEvent('checkin_logged');
     const meta = getMoodMeta(moodKey);
     setCheckinSavedBanner(`تم تسجيل حالتك اليوم (${meta.label}) في «رحلتي»`);
     setTimeout(() => setCheckinSavedBanner(null), 3500);
@@ -459,6 +500,7 @@ export default function App() {
     if (authUser?.emailVerified) {
       void saveAssessmentCloud(authUser.uid, assessment);
     }
+    trackCampaignFunnelEvent('assessment_completed');
   };
 
   const handleSendSupportReply = (requestId: string, message: string) => {
@@ -611,6 +653,7 @@ export default function App() {
   };
 
   const handleRecordPostSessionFeeling = (sessionTitle: string, feeling: string) => {
+    trackCampaignFunnelEvent('breathing_started');
     handleAddNoteText(`بعد جلسة «${sessionTitle}» في خد نفس: شعوري الآن «${feeling}»`);
   };
 
@@ -654,6 +697,36 @@ export default function App() {
     }
     return Array.from(map.values());
   }, [publishedCloudContent]);
+
+  // Synchronize page <title>, meta/OpenGraph tags, JSON-LD, browser URL, and campaign topic/relaxation telemetry
+  useEffect(() => {
+    const activeTopicItem =
+      activeTab === 'explore' && selectedContentId
+        ? catalogItems.find((i) => i.id === selectedContentId) || null
+        : null;
+
+    applyDynamicSeo({
+      activeTab,
+      topicItem: activeTopicItem,
+      publicShareUrl: publicConfig.publicShareUrl,
+    });
+    syncBrowserUrlForView({
+      activeTab,
+      selectedContentId: activeTopicItem ? activeTopicItem.id : null,
+    });
+
+    if (activeTopicItem) {
+      trackCampaignFunnelEvent('topic_view', activeTopicItem.id);
+    } else if (activeTab === 'relaxation') {
+      trackCampaignFunnelEvent('breathing_started');
+    }
+  }, [
+    activeTab,
+    selectedContentId,
+    catalogItems,
+    publicConfig.publicShareUrl,
+    trackCampaignFunnelEvent,
+  ]);
 
   const showSpiritualSection = !(data?.preferences.contentPreferences || []).includes(
     'hide_spirit_soul'
@@ -911,7 +984,11 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setShowCompanionModal(true)}
+            onClick={() => {
+              setCompanionInitialEgo('balanced');
+              setCompanionInitialPrompt('');
+              setShowCompanionModal(true);
+            }}
             className="min-h-[40px] px-3.5 py-2 text-xs font-bold text-[#355C4A] dark:text-[#A5C3B0] bg-[#E7F0EA] dark:bg-[#1E3329] border border-[#C5DACD] dark:border-[#2F4E3F] hover:bg-[#D5E6DC] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
             title="الرفيق النفسي نسيم"
             aria-label="الرفيق النفسي نسيم"
@@ -1041,6 +1118,77 @@ export default function App() {
               )}
             </section>
 
+            {/* Proactive Gentle Hint from Nasim based on recent check-ins */}
+            {(() => {
+              const nasimHint = getNasimProactiveHint(data.checkins);
+              if (!nasimHint || dismissedHintId === nasimHint.id) return null;
+              return (
+                <section className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-5 sm:p-6 border border-[#C5DACD] dark:border-[#2F4E3F] shadow-sm space-y-3 animate-fadeIn">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-2xl bg-[#E7F0EA] dark:bg-[#1E3329] text-[#355C4A] dark:text-[#A5C3B0] flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5" />
+                      </div>
+                      <div className="space-y-1">
+                        <h3 className="text-sm font-extrabold text-[#355C4A] dark:text-[#A5C3B0]">
+                          {nasimHint.title}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[#26332D] dark:text-[#E8EDE9] leading-relaxed">
+                          {nasimHint.message}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedHintId(nasimHint.id)}
+                      className="p-1.5 rounded-lg text-[#7D8C84] hover:text-[#26332D] dark:hover:text-white transition-colors shrink-0"
+                      aria-label="إخفاء التلميح"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCompanionInitialEgo(nasimHint.suggestedEgoState);
+                        setCompanionInitialPrompt(nasimHint.suggestedPrompt);
+                        setShowCompanionModal(true);
+                      }}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#355C4A] hover:bg-[#2A4A3B] text-white text-xs font-bold transition-colors flex items-center gap-1.5"
+                    >
+                      <Bot className="w-4 h-4" />
+                      <span>{nasimHint.ctaLabel}</span>
+                    </button>
+
+                    {nasimHint.secondaryAction === 'relaxation' && nasimHint.secondaryLabel && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('relaxation')}
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] hover:border-[#355C4A] text-[#26332D] dark:text-[#E8EDE9] text-xs font-semibold transition-colors"
+                      >
+                        {nasimHint.secondaryLabel}
+                      </button>
+                    )}
+
+                    {nasimHint.secondaryAction === 'tools' && nasimHint.secondaryLabel && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExploreMode('tools');
+                          setActiveTab('explore');
+                        }}
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] hover:border-[#355C4A] text-[#26332D] dark:text-[#E8EDE9] text-xs font-semibold transition-colors"
+                      >
+                        {nasimHint.secondaryLabel}
+                      </button>
+                    )}
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* Psychological Companion Banner on Home */}
             <section className="bg-gradient-to-r from-[#355C4A] to-[#2A4A3B] text-white rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
               <div className="space-y-2 text-right">
@@ -1055,7 +1203,11 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => setShowCompanionModal(true)}
+                onClick={() => {
+                  setCompanionInitialEgo('balanced');
+                  setCompanionInitialPrompt('');
+                  setShowCompanionModal(true);
+                }}
                 className="min-h-[48px] px-6 py-3 bg-white text-[#355C4A] hover:bg-[#F7F3EA] rounded-2xl text-sm font-bold shadow transition-colors shrink-0 flex items-center gap-2"
               >
                 <Sparkles className="w-4 h-4 text-[#355C4A]" />
@@ -1136,6 +1288,31 @@ export default function App() {
               </button>
             </section>
 
+            {/* Mindful Brain Games Quick Card */}
+            <section className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-5 sm:p-6 border border-[#E8DDCC] dark:border-[#2C3A33] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-[#E7F0EA] dark:bg-[#1E3329] text-[#355C4A] dark:text-[#A5C3B0] flex items-center justify-center shrink-0">
+                  <Brain className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-extrabold text-[#26332D] dark:text-white">
+                    ألعاب الذكاء والتركيز والتسلية
+                  </h3>
+                  <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] leading-relaxed">
+                    8 ألعاب مبدعة لفك الملل وتنشيط التركيز: اكتشف الاختلافات، فرز القوارير، الترتيب المنزلق، لوحة شولت، فك الشفرة، سودوكو، الذاكرة، وصائد الكلمات.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('games')}
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#355C4A] hover:bg-[#2A4A3B] text-white text-xs font-bold transition-colors shrink-0 flex items-center justify-center gap-2 whitespace-nowrap"
+              >
+                <Brain className="w-4 h-4" />
+                <span>العب وتسلّ الآن</span>
+              </button>
+            </section>
+
             {/* Personalized Content Section: "ممكن يهمك" (PDF Page 7) */}
             <section className="space-y-4">
               <div className="flex items-center justify-between">
@@ -1196,6 +1373,7 @@ export default function App() {
             favorites={data.favorites}
             exploreMode={exploreMode}
             selectedContentId={selectedContentId}
+            publicShareUrl={publicConfig.publicShareUrl}
             showSpiritualSection={showSpiritualSection}
             onToggleSpiritualSection={handleToggleSpiritualSection}
             onChangeExploreMode={(mode) => {
@@ -1207,6 +1385,7 @@ export default function App() {
             onOpenSupport={() => setShowNewSupportModal(true)}
             onOpenBreathe={() => setActiveTab('relaxation')}
             onSaveToolNote={handleAddNoteText}
+            onTrackShare={(topicId) => trackCampaignFunnelEvent('share_clicked', topicId)}
           />
         )}
 
@@ -1513,12 +1692,19 @@ export default function App() {
             scheduledRelaxation={data.scheduledRelaxation || []}
             publicConfig={publicConfig}
             showSpiritualSection={showSpiritualSection}
+            latestMoodValue={data.checkins[0]?.moodValue}
             onSaveSafetySummary={handleSaveSafetySummary}
             onAddScheduledRelaxation={handleAddScheduledRelaxation}
             onToggleRelaxationToday={handleToggleRelaxationToday}
             onSaveMusicNote={handleSaveMusicNote}
             onRecordPostSessionFeeling={handleRecordPostSessionFeeling}
+            onOpenGames={() => setActiveTab('games')}
           />
+        )}
+
+        {/* SCREEN: BRAIN GAMES & PUZZLES ("ألعاب الذكاء") */}
+        {activeTab === 'games' && (
+          <BrainGamesHub onOpenRelaxation={() => setActiveTab('relaxation')} />
         )}
 
         {/* SCREEN 10: PROFILE ("حسابي") */}
@@ -1574,6 +1760,7 @@ export default function App() {
             staffSupportRequests={staffSupportRequests}
             staffRoles={staffRoles}
             auditLogs={auditLogs}
+            campaignEvents={campaignEvents}
             publicConfig={publicConfig}
             launchReadiness={launchReadiness}
           />
@@ -1600,6 +1787,7 @@ export default function App() {
                 setActiveTab(target);
               }
             }}
+            onTrackShare={() => trackCampaignFunnelEvent('share_clicked')}
           />
         )}
       </main>
@@ -1867,6 +2055,8 @@ export default function App() {
             <PsychologicalCompanion
               onClose={() => setShowCompanionModal(false)}
               emergencyHotline={publicConfig.emergencyHotline}
+              initialEgoState={companionInitialEgo}
+              initialPrompt={companionInitialPrompt}
             />
           </div>
         </div>

@@ -19,10 +19,14 @@ import {
   Rocket,
   Link2,
   Calendar,
+  BarChart3,
+  ExternalLink,
+  Smartphone,
 } from 'lucide-react';
 import {
   AppPublicConfig,
   AuditLogEntry,
+  CampaignEventRecord,
   ContentCategoryId,
   ContentItem,
   ContentType,
@@ -35,6 +39,7 @@ import {
   SupportStatus,
 } from '../types/nesma';
 import { CONTENT_CATEGORIES, CONTENT_ITEMS } from '../data/contentLibrary';
+import { loadLocalCampaignEvents } from '../utils/campaignAnalytics';
 import {
   createContentItemCloud,
   deleteStaffRoleCloud,
@@ -57,6 +62,7 @@ interface AdminDashboardViewProps {
   staffSupportRequests: SupportRequest[];
   staffRoles: StaffRoleRecord[];
   auditLogs: AuditLogEntry[];
+  campaignEvents?: CampaignEventRecord[];
   publicConfig: AppPublicConfig;
   launchReadiness: LaunchReadinessChecklist;
 }
@@ -96,6 +102,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   staffSupportRequests,
   staffRoles,
   auditLogs,
+  campaignEvents = [],
   publicConfig,
   launchReadiness,
 }) => {
@@ -300,6 +307,103 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     }
     return Array.from(map.values());
   }, [staffContentItems]);
+
+  const campaignAnalytics = useMemo(() => {
+    const mergedMap = new Map<string, CampaignEventRecord>();
+    for (const ev of loadLocalCampaignEvents()) {
+      mergedMap.set(ev.id, ev);
+    }
+    for (const ev of campaignEvents) {
+      mergedMap.set(ev.id, ev);
+    }
+    const events = Array.from(mergedMap.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    const uniqueSessions = new Set<string>();
+    const utmSessions = new Set<string>();
+    const sourceMap = new Map<
+      string,
+      { source: string; sessions: Set<string>; conversions: number; shares: number }
+    >();
+    const topicViewCounts = new Map<string, number>();
+
+    const funnelCounts = {
+      landing_visit: 0,
+      topic_view: 0,
+      engagement: 0,
+      share_clicked: 0,
+      account_connected: 0,
+    };
+
+    for (const ev of events) {
+      uniqueSessions.add(ev.sessionKey);
+      if (ev.utmSource !== 'direct') {
+        utmSessions.add(ev.sessionKey);
+      }
+
+      const src = sourceMap.get(ev.utmSource) || {
+        source: ev.utmSource,
+        sessions: new Set<string>(),
+        conversions: 0,
+        shares: 0,
+      };
+      src.sessions.add(ev.sessionKey);
+
+      if (ev.eventType === 'landing_visit') {
+        funnelCounts.landing_visit += 1;
+      } else if (ev.eventType === 'topic_view') {
+        funnelCounts.topic_view += 1;
+        if (ev.topicId) {
+          topicViewCounts.set(ev.topicId, (topicViewCounts.get(ev.topicId) || 0) + 1);
+        }
+      } else if (
+        ev.eventType === 'breathing_started' ||
+        ev.eventType === 'assessment_completed' ||
+        ev.eventType === 'checkin_logged'
+      ) {
+        funnelCounts.engagement += 1;
+        src.conversions += 1;
+      } else if (ev.eventType === 'share_clicked') {
+        funnelCounts.share_clicked += 1;
+        src.shares += 1;
+        src.conversions += 1;
+      } else if (ev.eventType === 'account_connected') {
+        funnelCounts.account_connected += 1;
+        src.conversions += 1;
+      }
+
+      sourceMap.set(ev.utmSource, src);
+    }
+
+    const sources = Array.from(sourceMap.values())
+      .map((s) => ({
+        source: s.source,
+        sessionCount: s.sessions.size,
+        conversions: s.conversions,
+        shares: s.shares,
+      }))
+      .sort((a, b) => b.sessionCount - a.sessionCount);
+
+    const topTopics = Array.from(topicViewCounts.entries())
+      .map(([id, count]) => ({
+        id,
+        title: allAvailableTopics.find((t) => t.id === id)?.title || id,
+        count,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    return {
+      totalEvents: events.length,
+      totalSessions: uniqueSessions.size,
+      utmSessionsCount: utmSessions.size,
+      funnelCounts,
+      sources,
+      topTopics,
+      recentEvents: events.slice(0, 8),
+    };
+  }, [campaignEvents, allAvailableTopics]);
 
   const selectedCategoryObj = useMemo(
     () => CONTENT_CATEGORIES.find((c) => c.id === newCategory) || CONTENT_CATEGORIES[0],
@@ -1450,7 +1554,122 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </form>
           )}
 
-          {/* D. Campaign Deep-Link & UTM Builder */}
+          {/* D. Campaign Attribution & Funnel Analytics (UTM Measurement) */}
+          <div className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-6 border border-[#E8DDCC] dark:border-[#2C3A33] space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold text-[#26332D] dark:text-white flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[#355C4A] dark:text-[#8FAF9A]" />
+                  <span>قياس روابط الحملات وقمع التحويل (UTM Attribution)</span>
+                </h3>
+                <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] mt-0.5">
+                  تتبع مجهول الهوية وخالٍ من البيانات الشخصية لمصادر الزيارات (`utm_source`)، قراءات المواضيع، والتحويلات الفعلية.
+                </p>
+              </div>
+              <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-[#E7F0EA] dark:bg-[#1E3329] text-[#355C4A] dark:text-[#A5C3B0] tabular-nums self-start">
+                {campaignAnalytics.totalEvents} حدثاً مسجلاً
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              {[
+                {
+                  label: 'إجمالي الجلسات المقاسة',
+                  value: campaignAnalytics.totalSessions,
+                },
+                {
+                  label: 'جلسات قادمة من UTM',
+                  value: campaignAnalytics.utmSessionsCount,
+                },
+                {
+                  label: 'قراءات صفحات المواضيع',
+                  value: campaignAnalytics.funnelCounts.topic_view,
+                },
+                {
+                  label: 'تفاعلات ومشاركات نشطة',
+                  value:
+                    campaignAnalytics.funnelCounts.engagement +
+                    campaignAnalytics.funnelCounts.share_clicked,
+                },
+              ].map((kpi) => (
+                <div
+                  key={kpi.label}
+                  className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] space-y-1"
+                >
+                  <p className="text-[11px] text-[#54635C] dark:text-[#9BB0A5]">{kpi.label}</p>
+                  <p className="text-xl font-extrabold text-[#355C4A] dark:text-[#A5C3B0] tabular-nums">
+                    {kpi.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] space-y-3">
+                <h4 className="font-extrabold text-[#26332D] dark:text-white">
+                  أداء قنوات الاستقطاب (UTM Sources)
+                </h4>
+                {campaignAnalytics.sources.length === 0 ? (
+                  <p className="text-[#7D8C84]">
+                    لم تُسجل زيارات UTM بعد؛ جرّب فتح رابط حملة من المولّد أدناه لترى القياس الفوري.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {campaignAnalytics.sources.slice(0, 6).map((row) => (
+                      <div
+                        key={row.source}
+                        className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#1B2420] border border-[#E8DDCC] dark:border-[#2C3A33]"
+                      >
+                        <span className="font-bold text-[#26332D] dark:text-white" dir="ltr">
+                          {row.source}
+                        </span>
+                        <div className="flex items-center gap-3 text-[11px] tabular-nums">
+                          <span className="text-[#54635C] dark:text-[#9BB0A5]">
+                            جلسات: <strong>{row.sessionCount}</strong>
+                          </span>
+                          <span className="text-[#355C4A] dark:text-[#A5C3B0]">
+                            تحويلات: <strong>{row.conversions}</strong>
+                          </span>
+                          <span className="text-[#7D8C84]">
+                            مشاركات: <strong>{row.shares}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] space-y-3">
+                <h4 className="font-extrabold text-[#26332D] dark:text-white">
+                  أكثر المواضيع جذباً للزيارات (Top Topics)
+                </h4>
+                {campaignAnalytics.topTopics.length === 0 ? (
+                  <p className="text-[#7D8C84]">
+                    ستظهر هنا المواضيع الأكثر قراءة عبر الروابط العميقة ومحركات البحث.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {campaignAnalytics.topTopics.map((topic) => (
+                      <div
+                        key={topic.id}
+                        className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#1B2420] border border-[#E8DDCC] dark:border-[#2C3A33]"
+                      >
+                        <span className="font-semibold text-[#26332D] dark:text-white truncate">
+                          {topic.title}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-lg bg-[#E7F0EA] dark:bg-[#1E3329] text-[#355C4A] dark:text-[#A5C3B0] font-bold tabular-nums shrink-0">
+                          {topic.count} قراءة
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* E. Campaign Deep-Link & UTM Builder */}
           <div className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-6 border border-[#E8DDCC] dark:border-[#2C3A33] space-y-4">
             <div>
               <h3 className="text-base font-extrabold text-[#26332D] dark:text-white flex items-center gap-2">
@@ -1515,6 +1734,169 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </button>
             </div>
           </div>
+
+          {/* F. External Launch Execution Hub (Custom Domain, Search Console, Wave-1 Links & Play Store TWA) */}
+          {(() => {
+            const cleanBase = (publicConfig.publicShareUrl || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
+            const sitemapUrl = `${cleanBase}/sitemap.xml`;
+            const robotsUrl = `${cleanBase}/robots.txt`;
+            const assetLinksUrl = `${cleanBase}/.well-known/assetlinks.json`;
+            const bubblewrapCmd = `npx @bubblewrap/cli init --manifest=${cleanBase}/manifest.webmanifest`;
+            const wave1Links = [
+              {
+                label: 'رابط الموجة الأولى — WhatsApp (مشاركة هادئة)',
+                url: `${cleanBase}/?utm_source=whatsapp&utm_medium=referral&utm_campaign=launch_w1`,
+              },
+              {
+                label: 'رابط الموجة الأولى — TikTok (تمرين التنفس الليلي)',
+                url: `${cleanBase}/?tab=relaxation&utm_source=tiktok&utm_medium=social&utm_campaign=night_calm`,
+              },
+              {
+                label: 'رابط الموجة الأولى — Instagram (التفكير الزائد)',
+                url: `${cleanBase}/?topic=c1&utm_source=instagram&utm_medium=social&utm_campaign=overthinking`,
+              },
+            ];
+
+            return (
+              <div className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-6 border border-[#E8DDCC] dark:border-[#2C3A33] space-y-5">
+                <div>
+                  <h3 className="text-base font-extrabold text-[#26332D] dark:text-white flex items-center gap-2">
+                    <Rocket className="w-4 h-4 text-[#355C4A] dark:text-[#8FAF9A]" />
+                    <span>حزمة التشغيل الخارجي (النطاق + Search Console + Google Play TWA)</span>
+                  </h3>
+                  <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] mt-0.5">
+                    كل المسارات والملفات التقنية مفعّلة ديناميكياً على الخادم لتتوافق تلقائياً مع أي نطاق مخصص تربطينَه بالمنصة.
+                  </p>
+                </div>
+
+                {/* Wave-1 Launch Links */}
+                <div className="space-y-2.5 text-xs">
+                  <p className="font-bold text-[#26332D] dark:text-white">
+                    1. روابط الموجة الأولى الجاهزة للنشر والاختبار الفوري
+                  </p>
+                  <div className="grid grid-cols-1 gap-2.5">
+                    {wave1Links.map((item) => (
+                      <div
+                        key={item.label}
+                        className="p-3 rounded-2xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-bold text-[#26332D] dark:text-white">{item.label}</p>
+                          <code dir="ltr" className="block text-[11px] text-[#355C4A] dark:text-[#A5C3B0] break-all font-mono">
+                            {item.url}
+                          </code>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => copyLaunchText(item.url, item.label)}
+                            className="min-h-[34px] px-3 rounded-xl bg-[#355C4A] text-white font-bold flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>نسخ</span>
+                          </button>
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[34px] px-3 rounded-xl border border-[#E8DDCC] dark:border-[#2C3A33] bg-[#FDFBF7] dark:bg-[#1B2420] text-[#355C4A] dark:text-[#A5C3B0] font-bold flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>اختبار</span>
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  {/* Search Console & Custom Domain */}
+                  <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] space-y-3">
+                    <p className="font-bold text-[#26332D] dark:text-white flex items-center gap-1.5">
+                      <Globe className="w-4 h-4 text-[#355C4A] dark:text-[#8FAF9A]" />
+                      <span>2. النطاق المخصص وGoogle Search Console</span>
+                    </p>
+                    <p className="text-[#54635C] dark:text-[#9BB0A5] leading-relaxed">
+                      بعد ربط النطاق وتحديث حقل رابط المشاركة العام أعلاه، أضيفي النطاق في Search Console وقدّمي خريطة الموقع الديناميكية. وللتحقق عبر الوسم، اضبطي متغير <code dir="ltr" className="font-mono">GOOGLE_SITE_VERIFICATION</code> في البيئة.
+                    </p>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#1B2420] border border-[#E8DDCC] dark:border-[#2C3A33]">
+                        <code dir="ltr" className="text-[11px] truncate font-mono text-[#355C4A] dark:text-[#A5C3B0]">
+                          {sitemapUrl}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => copyLaunchText(sitemapUrl, 'رابط sitemap.xml')}
+                          className="px-2.5 py-1 rounded-lg bg-[#355C4A] text-white font-bold shrink-0"
+                        >
+                          نسخ Sitemap
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#1B2420] border border-[#E8DDCC] dark:border-[#2C3A33]">
+                        <code dir="ltr" className="text-[11px] truncate font-mono text-[#355C4A] dark:text-[#A5C3B0]">
+                          {robotsUrl}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => copyLaunchText(robotsUrl, 'رابط robots.txt')}
+                          className="px-2.5 py-1 rounded-lg border border-[#E8DDCC] dark:border-[#2C3A33] font-bold text-[#355C4A] dark:text-[#A5C3B0] shrink-0"
+                        >
+                          نسخ Robots
+                        </button>
+                      </div>
+                    </div>
+                    <a
+                      href="https://search.google.com/search-console"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-[#355C4A] text-white font-bold"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>فتح Google Search Console</span>
+                    </a>
+                  </div>
+
+                  {/* Google Play TWA */}
+                  <div className="p-4 rounded-2xl bg-[#F7F3EA] dark:bg-[#121815] border border-[#E8DDCC] dark:border-[#2C3A33] space-y-3">
+                    <p className="font-bold text-[#26332D] dark:text-white flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4 text-[#355C4A] dark:text-[#8FAF9A]" />
+                      <span>3. تغليف Google Play (Trusted Web Activity)</span>
+                    </p>
+                    <p className="text-[#54635C] dark:text-[#9BB0A5] leading-relaxed">
+                      ملف التحقق للأندرويد والاختصارات مفعّلة. استخدمي الاسم التجاري المقترح <strong className="text-[#26332D] dark:text-white">«نسمة الحياة — للدعم والهدوء النفسي»</strong> ومعرف الحزمة <code dir="ltr" className="font-mono">app.nesmatalhayat.twa</code>، ثم حدّثي <code dir="ltr" className="font-mono">ANDROID_SHA256_FINGERPRINT</code> ببصمة التوقيع من Play Console.
+                    </p>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#1B2420] border border-[#E8DDCC] dark:border-[#2C3A33]">
+                        <code dir="ltr" className="text-[11px] truncate font-mono text-[#355C4A] dark:text-[#A5C3B0]">
+                          {assetLinksUrl}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => copyLaunchText(assetLinksUrl, 'رابط assetlinks.json')}
+                          className="px-2.5 py-1 rounded-lg border border-[#E8DDCC] dark:border-[#2C3A33] font-bold text-[#355C4A] dark:text-[#A5C3B0] shrink-0"
+                        >
+                          نسخ المسار
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FDFBF7] dark:bg-[#1B2420] border border-[#E8DDCC] dark:border-[#2C3A33]">
+                        <code dir="ltr" className="text-[11px] truncate font-mono text-[#355C4A] dark:text-[#A5C3B0]">
+                          {bubblewrapCmd}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => copyLaunchText(bubblewrapCmd, 'أمر Bubblewrap لتغليف Google Play')}
+                          className="px-2.5 py-1 rounded-lg bg-[#355C4A] text-white font-bold shrink-0"
+                        >
+                          نسخ الأمر
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* E. 30-Day Public Rollout Roadmap */}
           <div className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-6 border border-[#E8DDCC] dark:border-[#2C3A33] space-y-4">

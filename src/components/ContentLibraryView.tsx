@@ -15,20 +15,27 @@ import {
   Pause,
   CheckCircle2,
   ShieldCheck,
+  Link2,
+  ChevronLeft,
+  Image as ImageIcon,
+  Brain,
 } from 'lucide-react';
 import { ContentCategoryId, ContentItem, ContentType } from '../types/nesma';
 import { CONTENT_CATEGORIES, CONTENT_ITEMS } from '../data/contentLibrary';
 import { copySerenityText, downloadSerenityCardImage } from '../utils/shareCard';
+import { getPublicOrigin } from '../utils/seoManager';
 import { startSoothingAmbientNoise, AmbientNoiseHandle } from '../utils/soothingAudio';
 import { WellnessTools } from './WellnessTools';
+import { BrainGamesHub } from './BrainGamesHub';
 
-export type ExploreSubMode = 'library' | 'favorites' | 'tools';
+export type ExploreSubMode = 'library' | 'favorites' | 'tools' | 'games';
 
 interface ContentLibraryViewProps {
   items?: ContentItem[];
   favorites: string[];
   exploreMode: ExploreSubMode;
   selectedContentId: string | null;
+  publicShareUrl?: string;
   showSpiritualSection?: boolean;
   onToggleSpiritualSection?: (show: boolean) => void;
   onChangeExploreMode: (mode: ExploreSubMode) => void;
@@ -37,6 +44,7 @@ interface ContentLibraryViewProps {
   onOpenSupport: () => void;
   onOpenBreathe: () => void;
   onSaveToolNote: (text: string, moodTag?: string) => void;
+  onTrackShare?: (topicId?: string) => void;
 }
 
 const CONTENT_TYPE_LABELS: Record<ContentType, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
@@ -51,6 +59,7 @@ export const ContentLibraryView: React.FC<ContentLibraryViewProps> = ({
   favorites,
   exploreMode,
   selectedContentId,
+  publicShareUrl,
   showSpiritualSection: controlledSpiritual,
   onToggleSpiritualSection,
   onChangeExploreMode,
@@ -59,6 +68,7 @@ export const ContentLibraryView: React.FC<ContentLibraryViewProps> = ({
   onOpenSupport,
   onOpenBreathe,
   onSaveToolNote,
+  onTrackShare,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ContentCategoryId | 'all'>('all');
@@ -159,14 +169,105 @@ export const ContentLibraryView: React.FC<ContentLibraryViewProps> = ({
     [visibleCategories, selectedCategory]
   );
 
+  const relatedTopics = useMemo(() => {
+    if (!activeDetailItem) return [];
+    const sameCat = publishedItems.filter(
+      (i) => i.id !== activeDetailItem.id && i.categoryId === activeDetailItem.categoryId
+    );
+    const others = publishedItems.filter(
+      (i) => i.id !== activeDetailItem.id && i.categoryId !== activeDetailItem.categoryId
+    );
+    return [...sameCat, ...others].slice(0, 3);
+  }, [activeDetailItem, publishedItems]);
+
   // SCREEN 8: CONTENT DETAILS PAGE (PDF Page 11)
   if (activeDetailItem) {
     const isSaved = favorites.includes(activeDetailItem.id);
     const typeMeta = CONTENT_TYPE_LABELS[activeDetailItem.contentType];
     const TypeIcon = typeMeta.icon;
+    const topicOrigin = getPublicOrigin(publicShareUrl);
+    const directTopicUrl = `${topicOrigin}/?topic=${encodeURIComponent(activeDetailItem.id)}`;
+    const shareableTopicUrl = `${directTopicUrl}&utm_source=web_share&utm_medium=referral`;
+
+    const handleShareTopicLink = async () => {
+      onTrackShare?.(activeDetailItem.id);
+      const shareText = `${activeDetailItem.title}\n${activeDetailItem.description}`;
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: `${activeDetailItem.title} — نسمة الحياة`,
+            text: shareText,
+            url: shareableTopicUrl,
+          });
+          showFeedback('تم فتح نافذة مشاركة الموضوع');
+          return;
+        } catch {
+          // Fallback to clipboard copy if native share dismissed or unsupported
+        }
+      }
+      const copied = await copySerenityText(`${shareText}\n${shareableTopicUrl}`);
+      if (copied) {
+        showFeedback('تم نسخ رابط الموضوع وملخصه للمشاركة');
+      }
+    };
+
+    const handleCopyDirectLink = async () => {
+      onTrackShare?.(activeDetailItem.id);
+      try {
+        await navigator.clipboard.writeText(shareableTopicUrl);
+        showFeedback('تم نسخ الرابط المباشر للموضوع بنجاح');
+      } catch {
+        const copied = await copySerenityText(shareableTopicUrl);
+        if (copied) showFeedback('تم نسخ الرابط المباشر للموضوع');
+      }
+    };
+
+    const handleDownloadTopicCard = async () => {
+      onTrackShare?.(activeDetailItem.id);
+      const ok = await downloadSerenityCardImage(
+        `نسمة الحياة · ${activeDetailItem.categoryLabel}`,
+        activeDetailItem.title
+      );
+      if (ok) {
+        showFeedback('تم تحميل بطاقة الموضوع كصورة جاهزة للمشاركة');
+      }
+    };
 
     return (
       <div className="max-w-4xl mx-auto space-y-6 animate-fadeIn">
+        {/* SEO & UX Breadcrumb Trail */}
+        <nav aria-label="مسار التنقل" className="flex flex-wrap items-center gap-1.5 text-xs text-[#54635C] dark:text-[#9BB0A5]">
+          <button
+            type="button"
+            onClick={() => {
+              setIsListening(false);
+              stopAudio();
+              setSelectedCategory('all');
+              onSelectContent(null);
+            }}
+            className="hover:text-[#355C4A] dark:hover:text-[#A5C3B0] font-semibold"
+          >
+            أفهم نفسي
+          </button>
+          <ChevronLeft className="w-3.5 h-3.5 text-[#7D8C84]" />
+          <button
+            type="button"
+            onClick={() => {
+              setIsListening(false);
+              stopAudio();
+              setSelectedCategory(activeDetailItem.categoryId);
+              onSelectContent(null);
+            }}
+            className="hover:text-[#355C4A] dark:hover:text-[#A5C3B0] font-semibold"
+          >
+            {activeDetailItem.categoryLabel}
+          </button>
+          <ChevronLeft className="w-3.5 h-3.5 text-[#7D8C84]" />
+          <span className="font-bold text-[#26332D] dark:text-white truncate max-w-[220px] sm:max-w-none">
+            {activeDetailItem.subtopic}
+          </span>
+        </nav>
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -247,22 +348,29 @@ export const ContentLibraryView: React.FC<ContentLibraryViewProps> = ({
 
             <button
               type="button"
-              onClick={async () => {
-                const copied = await copySerenityText(
-                  `${activeDetailItem.title}\n${activeDetailItem.description}`
-                );
-                await downloadSerenityCardImage(
-                  `نسمة الحياة · ${activeDetailItem.categoryLabel}`,
-                  activeDetailItem.title
-                );
-                if (copied) {
-                  showFeedback('تم نسخ ملخص الموضوع وتجهيز بطاقة المشاركة');
-                }
-              }}
+              onClick={handleShareTopicLink}
               className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border bg-[#F7F3EA] dark:bg-[#121815] text-[#26332D] dark:text-[#E8EDE9] border-[#E8DDCC] dark:border-[#2C3A33] hover:border-[#355C4A] flex items-center gap-2 transition-colors"
             >
               <Share2 className="w-4 h-4" />
-              <span>مشاركة</span>
+              <span>مشاركة الرابط</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyDirectLink}
+              className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border bg-[#F7F3EA] dark:bg-[#121815] text-[#26332D] dark:text-[#E8EDE9] border-[#E8DDCC] dark:border-[#2C3A33] hover:border-[#355C4A] flex items-center gap-2 transition-colors"
+            >
+              <Link2 className="w-4 h-4" />
+              <span>نسخ الرابط المباشر</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadTopicCard}
+              className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border bg-[#F7F3EA] dark:bg-[#121815] text-[#26332D] dark:text-[#E8EDE9] border-[#E8DDCC] dark:border-[#2C3A33] hover:border-[#355C4A] flex items-center gap-2 transition-colors"
+            >
+              <ImageIcon className="w-4 h-4" />
+              <span>بطاقة صورة</span>
             </button>
 
             <button
@@ -275,8 +383,19 @@ export const ContentLibraryView: React.FC<ContentLibraryViewProps> = ({
             </button>
           </div>
 
-          {/* Article / Content Body */}
+          {/* Article / Content Body & Verified Video Embed */}
           <div className="space-y-4 text-sm sm:text-base text-[#26332D] dark:text-[#E8EDE9] leading-loose pt-2">
+            {activeDetailItem.contentType === 'Video' && activeDetailItem.youtubeId && (
+              <div className="aspect-video w-full rounded-2xl overflow-hidden shadow-sm border border-[#E8DDCC] dark:border-[#2C3A33] my-4 bg-black">
+                <iframe
+                  src={`https://www.youtube.com/embed/${activeDetailItem.youtubeId}`}
+                  title={activeDetailItem.title}
+                  className="w-full h-full"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+            )}
             {activeDetailItem.body.map((paragraph, idx) => (
               <p key={idx}>{paragraph}</p>
             ))}
@@ -356,6 +475,40 @@ export const ContentLibraryView: React.FC<ContentLibraryViewProps> = ({
             </p>
           </div>
         </article>
+
+        {/* Related Topics for Internal Discovery & SEO Depth */}
+        {relatedTopics.length > 0 && (
+          <section className="space-y-3 pt-2">
+            <h2 className="text-sm font-extrabold text-[#26332D] dark:text-white">
+              مواضيع ذات صلة قد تهمك
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {relatedTopics.map((rel) => (
+                <button
+                  key={rel.id}
+                  type="button"
+                  onClick={() => {
+                    setIsListening(false);
+                    stopAudio();
+                    onSelectContent(rel.id);
+                    if (typeof window !== 'undefined') {
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  }}
+                  className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-2xl p-4 border border-[#E8DDCC] dark:border-[#2C3A33] hover:border-[#355C4A] text-right space-y-1.5 transition-colors"
+                >
+                  <p className="text-[11px] font-bold text-[#355C4A] dark:text-[#A5C3B0]">
+                    {rel.categoryLabel} · {rel.subtopic}
+                  </p>
+                  <h3 className="text-xs font-extrabold text-[#26332D] dark:text-white leading-snug line-clamp-2">
+                    {rel.title}
+                  </h3>
+                  <p className="text-[11px] text-[#7D8C84] tabular-nums">{rel.duration}</p>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     );
   }
@@ -409,14 +562,29 @@ export const ContentLibraryView: React.FC<ContentLibraryViewProps> = ({
             <Compass className="w-3.5 h-3.5" />
             <span>أدوات الوعي</span>
           </button>
+          <button
+            type="button"
+            onClick={() => onChangeExploreMode('games')}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              exploreMode === 'games'
+                ? 'bg-[#FDFBF7] dark:bg-[#2C3A33] text-[#355C4A] dark:text-white shadow-sm'
+                : 'text-[#54635C] dark:text-[#9BB0A5]'
+            }`}
+          >
+            <Brain className="w-3.5 h-3.5" />
+            <span>ألعاب الذكاء</span>
+          </button>
         </div>
       </div>
 
       {/* Mode 3: Interactive Wellness Tools */}
       {exploreMode === 'tools' && <WellnessTools onSaveNote={onSaveToolNote} />}
 
+      {/* Mode 4: Brain Games & Mindful Puzzles */}
+      {exploreMode === 'games' && <BrainGamesHub onOpenRelaxation={onOpenBreathe} />}
+
       {/* Mode 1 & 2: Content Library & Favorites */}
-      {exploreMode !== 'tools' && (
+      {exploreMode !== 'tools' && exploreMode !== 'games' && (
         <div className="space-y-6">
           {/* Search + Optional Spiritual Toggle (PDF Sections 7 & 28) */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
