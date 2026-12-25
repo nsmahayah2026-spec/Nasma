@@ -150,7 +150,7 @@ export const PsychologicalCompanion: React.FC<PsychologicalCompanionProps> = ({
       ) {
         setShowCrisisBanner(true);
       }
-    } catch (err: any) {
+    } catch {
       const errorMsg: Message = {
         id: `err_${Date.now()}`,
         sender: 'companion',

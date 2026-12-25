@@ -204,7 +204,7 @@ service cloud.firestore {
 
     function isValidContentItem(data, contentId) {
       return data.keys().hasAll(['id', 'title', 'description', 'body', 'categoryId', 'categoryLabel', 'subtopic', 'contentType', 'duration', 'author', 'reviewer', 'reviewStatus', 'createdByUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'title', 'description', 'body', 'categoryId', 'categoryLabel', 'subtopic', 'contentType', 'duration', 'author', 'reviewer', 'reviewStatus', 'reviewNotes', 'createdByUid', 'reviewedByUid', 'publishedAt', 'exerciseSteps', 'recommendedToolNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'body', 'categoryId', 'categoryLabel', 'subtopic', 'contentType', 'duration', 'author', 'reviewer', 'reviewStatus', 'reviewNotes', 'createdByUid', 'reviewedByUid', 'publishedAt', 'youtubeId', 'exerciseSteps', 'recommendedToolNote', 'createdAt', 'updatedAt'])
         && data.id == contentId
         && isValidId(data.id)
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
@@ -223,6 +223,7 @@ service cloud.firestore {
         && isValidId(data.createdByUid)
         && (!('reviewedByUid' in data) || isValidId(data.reviewedByUid))
         && (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 40))
+        && (!('youtubeId' in data) || (data.youtubeId is string && data.youtubeId.matches('^[a-zA-Z0-9_\\-]{6,20}$')))
         && (!('exerciseSteps' in data) || (data.exerciseSteps is list && data.exerciseSteps.size() <= 15 && (data.exerciseSteps.size() == 0 || data.exerciseSteps[0] is string)))
         && (!('recommendedToolNote' in data) || (data.recommendedToolNote is string && data.recommendedToolNote.size() <= 400))
         && data.createdAt is timestamp
@@ -520,7 +521,7 @@ service cloud.firestore {
             && (
               (existing().reviewStatus in ['draft', 'review', 'archived']
                 && incoming().reviewStatus in ['draft', 'review']
-                && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'body', 'categoryId', 'categoryLabel', 'subtopic', 'contentType', 'duration', 'author', 'reviewStatus', 'exerciseSteps', 'recommendedToolNote', 'updatedAt'])) ||
+                && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'body', 'categoryId', 'categoryLabel', 'subtopic', 'contentType', 'duration', 'author', 'reviewStatus', 'youtubeId', 'exerciseSteps', 'recommendedToolNote', 'updatedAt'])) ||
               (existing().reviewStatus == 'approved'
                 && incoming().reviewStatus == 'published'
                 && incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'publishedAt', 'updatedAt'])) ||

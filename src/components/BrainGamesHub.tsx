@@ -31,6 +31,7 @@ import {
   FlaskConical,
   LayoutGrid,
   Zap,
+  HeartHandshake,
 } from 'lucide-react';
 import {
   CODE_BREAKER_CONFIGS,
@@ -51,8 +52,16 @@ import { playGameTone } from '../utils/gameAudio';
 import { SpotDifferencesGame } from './games/SpotDifferencesGame';
 import { SlidingSortGame, SortTubesGame } from './games/SortAndOrderGames';
 import { FocusArenaGame } from './games/FocusArenaGame';
+import {
+  ThoughtLabGame,
+  EmotionDecoderGame,
+  ValuesCompassGame,
+} from './games/PsychGamesArena';
 
 export type BrainGameId =
+  | 'thought_lab'
+  | 'emotion_decoder'
+  | 'values_compass'
   | 'spot_diff'
   | 'sort_tubes'
   | 'sliding_sort'
@@ -62,11 +71,12 @@ export type BrainGameId =
   | 'word_search'
   | 'code_breaker';
 
-type GameCategoryFilter = 'all' | 'sort_diff' | 'focus_logic' | 'memory_words';
+type GameCategoryFilter = 'all' | 'psych_games' | 'sort_diff' | 'focus_logic' | 'memory_words';
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'ROUND_SUMMARY';
 
 interface BrainGamesHubProps {
   onRecordGameNote?: (gameTitle: string, summary: string) => void;
+  onSaveReflectionNote?: (text: string) => void;
   onOpenRelaxation?: () => void;
 }
 
@@ -1570,7 +1580,8 @@ const CodeBreakerGame: React.FC<{
 
 // ==================== MAIN HUB COMPONENT ====================
 const GAME_CATEGORY_FILTERS: { id: GameCategoryFilter; label: string }[] = [
-  { id: 'all', label: 'كل الألعاب (8)' },
+  { id: 'all', label: 'كل الألعاب (11)' },
+  { id: 'psych_games', label: 'ألعاب نفسية (3)' },
   { id: 'sort_diff', label: 'الاختلافات والترتيب' },
   { id: 'focus_logic', label: 'تركيز ومنطق وترميز' },
   { id: 'memory_words', label: 'ذاكرة وكلمات' },
@@ -1583,6 +1594,27 @@ const GAME_TABS: {
   subtitle: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  {
+    id: 'thought_lab',
+    category: 'psych_games',
+    title: 'مختبر الأفكار الهادئة',
+    subtitle: 'تصنيف الأفكار وإعادة صياغتها',
+    icon: Sparkles,
+  },
+  {
+    id: 'emotion_decoder',
+    category: 'psych_games',
+    title: 'بوصلة الشعور والاحتياج',
+    subtitle: 'فهم الرسائل خلف المشاعر',
+    icon: HeartHandshake,
+  },
+  {
+    id: 'values_compass',
+    category: 'psych_games',
+    title: 'بوصلة القيم والأولويات',
+    subtitle: 'اكتشف أهم 3 قيم اليوم',
+    icon: Compass,
+  },
   {
     id: 'spot_diff',
     category: 'sort_diff',
@@ -1643,6 +1675,7 @@ const GAME_TABS: {
 
 export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
   onRecordGameNote,
+  onSaveReflectionNote,
   onOpenRelaxation,
 }) => {
   const [activeGame, setActiveGame] = useState<BrainGameId>('spot_diff');
@@ -1694,10 +1727,10 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-2xl font-extrabold text-[#26332D] dark:text-white">
-            ألعاب الذكاء والتركيز والتسلية
+            ألعاب الذكاء والألعاب النفسية الهادئة
           </h2>
           <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] tabular-nums">
-            8 ألعاب ممتعة لفك الملل وتنشيط التركيز والترتيب والملاحظة · جولات مكتملة: {totalCompleted}
+            11 لعبة متنوعة للوعي النفسي وتنشيط التركيز والترتيب والملاحظة · جولات مكتملة: {totalCompleted}
           </p>
         </div>
 
@@ -1804,6 +1837,19 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
       )}
 
       {/* Active Game Area */}
+      {activeGame === 'thought_lab' && (
+        <ThoughtLabGame muted={muted} onCompleteGame={handleCompleteGame} />
+      )}
+      {activeGame === 'emotion_decoder' && (
+        <EmotionDecoderGame muted={muted} onCompleteGame={handleCompleteGame} />
+      )}
+      {activeGame === 'values_compass' && (
+        <ValuesCompassGame
+          muted={muted}
+          onCompleteGame={handleCompleteGame}
+          onSaveReflection={onSaveReflectionNote}
+        />
+      )}
       {activeGame === 'spot_diff' && (
         <SpotDifferencesGame muted={muted} onCompleteGame={handleCompleteGame} />
       )}

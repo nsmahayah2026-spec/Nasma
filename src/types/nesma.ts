@@ -143,6 +143,17 @@ export interface UserData {
   favorites: string[];
   innerSafetySummaries: InnerSafetySummary[];
   scheduledRelaxation: ScheduledRelaxation[];
+  externalApps?: ExternalAppRecord[];
+}
+
+export interface ExternalAppRecord {
+  id: string;
+  appName: string;
+  accountEmail: string;
+  appUrl: string;
+  description: string;
+  category: string;
+  createdAt: string;
 }
 
 export type ContentType = 'Article' | 'Video' | 'Audio' | 'Short exercise';

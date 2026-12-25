@@ -42,7 +42,13 @@ export const JourneyVisualCalendar: React.FC<JourneyVisualCalendarProps> = ({
 
   // Generate past 28 days for the grid (4 weeks)
   const daysGrid = useMemo(() => {
-    const list: { dateStr: string; dayNumber: number; dayName: string; isToday: boolean; data?: any }[] = [];
+    const list: {
+      dateStr: string;
+      dayNumber: number;
+      dayName: string;
+      isToday: boolean;
+      data?: { moodValue?: string; hasCheckin: boolean; hasRelaxation: boolean };
+    }[] = [];
     const today = new Date();
 
     for (let i = 27; i >= 0; i--) {

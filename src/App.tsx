@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import {
   Sprout,
   Compass,
@@ -26,6 +26,7 @@ import {
   BedDouble,
   Bot,
   Brain,
+  Laptop,
 } from 'lucide-react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
@@ -37,6 +38,7 @@ import {
   CampaignEventType,
   Checkin,
   ContentItem,
+  ExternalAppRecord,
   InnerSafetySummary,
   LaunchReadinessChecklist,
   Note,
@@ -106,20 +108,65 @@ import {
 } from './utils/storage';
 import { WelcomeScreen, OnboardingScreen } from './components/EntryFlow';
 import { MoodTrendChart } from './components/MoodTrendChart';
-import { ContentLibraryView, ExploreSubMode } from './components/ContentLibraryView';
-import { AssessmentsView } from './components/AssessmentsView';
-import { SupportCommunityView } from './components/SupportCommunityView';
-import { SerenityCorner } from './components/SerenityCorner';
-import { ProfilePrivacyView } from './components/ProfilePrivacyView';
-import { AdminDashboardView } from './components/AdminDashboardView';
-import { LandingShowcase } from './components/LandingShowcase';
+import type { ExploreSubMode } from './components/ContentLibraryView';
 import { GentleWeeklyDigest } from './components/GentleWeeklyDigest';
 import { PrintableClinicalReport } from './components/PrintableClinicalReport';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { InstantGroundingDrawer } from './components/InstantGroundingDrawer';
-import { EgoStateMode, PsychologicalCompanion } from './components/PsychologicalCompanion';
+import type { EgoStateMode } from './components/PsychologicalCompanion';
 import { JourneyVisualCalendar } from './components/JourneyVisualCalendar';
-import { BrainGamesHub } from './components/BrainGamesHub';
+import { STARTER_EXTERNAL_APPS } from './data/externalApps';
+
+const ContentLibraryView = lazy(() =>
+  import('./components/ContentLibraryView').then((m) => ({ default: m.ContentLibraryView }))
+);
+const AssessmentsView = lazy(() =>
+  import('./components/AssessmentsView').then((m) => ({ default: m.AssessmentsView }))
+);
+const SupportCommunityView = lazy(() =>
+  import('./components/SupportCommunityView').then((m) => ({ default: m.SupportCommunityView }))
+);
+const SerenityCorner = lazy(() =>
+  import('./components/SerenityCorner').then((m) => ({ default: m.SerenityCorner }))
+);
+const ProfilePrivacyView = lazy(() =>
+  import('./components/ProfilePrivacyView').then((m) => ({ default: m.ProfilePrivacyView }))
+);
+const AdminDashboardView = lazy(() =>
+  import('./components/AdminDashboardView').then((m) => ({ default: m.AdminDashboardView }))
+);
+const LandingShowcase = lazy(() =>
+  import('./components/LandingShowcase').then((m) => ({ default: m.LandingShowcase }))
+);
+const BrainGamesHub = lazy(() =>
+  import('./components/BrainGamesHub').then((m) => ({ default: m.BrainGamesHub }))
+);
+const OtherAppsHub = lazy(() =>
+  import('./components/OtherAppsHub').then((m) => ({ default: m.OtherAppsHub }))
+);
+const SingleMotherHub = lazy(() =>
+  import('./components/SingleMotherHub').then((m) => ({ default: m.SingleMotherHub }))
+);
+const PsychologicalCompanion = lazy(() =>
+  import('./components/PsychologicalCompanion').then((m) => ({
+    default: m.PsychologicalCompanion,
+  }))
+);
+
+function SectionLoadingFallback() {
+  return (
+    <div
+      className="min-h-[240px] flex flex-col items-center justify-center gap-3 rounded-3xl border border-[#E8DDCC] dark:border-[#2C3A33] bg-[#FDFBF7]/70 dark:bg-[#1B2420]/70 p-8 text-center"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="w-8 h-8 rounded-full border-2 border-[#355C4A]/25 border-t-[#355C4A] dark:border-[#A5C3B0]/25 dark:border-t-[#A5C3B0] animate-spin" />
+      <p className="text-xs font-semibold text-[#54635C] dark:text-[#9BB0A5]">
+        جارٍ تحميل القسم بهدوء...
+      </p>
+    </div>
+  );
+}
 
 type EntryStage = 'welcome' | 'onboarding' | 'app';
 type AppTab =
@@ -130,6 +177,8 @@ type AppTab =
   | 'support'
   | 'relaxation'
   | 'games'
+  | 'single_mother'
+  | 'other_apps'
   | 'profile'
   | 'about'
   | 'admin';
@@ -180,6 +229,8 @@ export default function App() {
       'support',
       'relaxation',
       'games',
+      'single_mother',
+      'other_apps',
       'profile',
       'about',
     ];
@@ -657,6 +708,29 @@ export default function App() {
     handleAddNoteText(`بعد جلسة «${sessionTitle}» في خد نفس: شعوري الآن «${feeling}»`);
   };
 
+  const handleSaveExternalApp = (savedApp: ExternalAppRecord) => {
+    updateAndPersist((prev) => {
+      const current = prev.externalApps !== undefined ? prev.externalApps : STARTER_EXTERNAL_APPS;
+      const exists = current.some((a) => a.id === savedApp.id);
+      return {
+        ...prev,
+        externalApps: exists
+          ? current.map((a) => (a.id === savedApp.id ? savedApp : a))
+          : [savedApp, ...current],
+      };
+    });
+  };
+
+  const handleDeleteExternalApp = (appId: string) => {
+    updateAndPersist((prev) => {
+      const current = prev.externalApps !== undefined ? prev.externalApps : STARTER_EXTERNAL_APPS;
+      return {
+        ...prev,
+        externalApps: current.filter((a) => a.id !== appId),
+      };
+    });
+  };
+
   const handleResetToSource = async () => {
     const fresh = await resetUserDataToSource();
     setData(fresh);
@@ -1058,6 +1132,7 @@ export default function App() {
 
       {/* MAIN CONTENT */}
       <main className="no-print flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 lg:pb-12">
+        <Suspense fallback={<SectionLoadingFallback />}>
         {/* SCREEN 3: HOME (PDF Pages 6–7) */}
         {activeTab === 'home' && (
           <div className="space-y-8 animate-fadeIn">
@@ -1296,10 +1371,10 @@ export default function App() {
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-base font-extrabold text-[#26332D] dark:text-white">
-                    ألعاب الذكاء والتركيز والتسلية
+                    ألعاب الذكاء والألعاب النفسية الهادئة
                   </h3>
                   <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] leading-relaxed">
-                    8 ألعاب مبدعة لفك الملل وتنشيط التركيز: اكتشف الاختلافات، فرز القوارير، الترتيب المنزلق، لوحة شولت، فك الشفرة، سودوكو، الذاكرة، وصائد الكلمات.
+                    11 لعبة مبدعة تشمل ألعاب الوعي النفسي (مختبر الأفكار، بوصلة الشعور، وبوصلة القيم) بجانب اكتشف الاختلافات، فرز القوارير، شولت، فك الشفرة، سودوكو، والذاكرة.
                   </p>
                 </div>
               </div>
@@ -1310,6 +1385,56 @@ export default function App() {
               >
                 <Brain className="w-4 h-4" />
                 <span>العب وتسلّ الآن</span>
+              </button>
+            </section>
+
+            {/* Single Mother Support Space Card */}
+            <section className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-5 sm:p-6 border border-[#E8DDCC] dark:border-[#2C3A33] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-[#E7F0EA] dark:bg-[#1E3329] text-[#355C4A] dark:text-[#A5C3B0] flex items-center justify-center shrink-0">
+                  <Heart className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-extrabold text-[#26332D] dark:text-white">
+                    ركن الأم بمفردها (Single Mother)
+                  </h3>
+                  <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] leading-relaxed">
+                    موزع طاقة يومي بلا ذنب، بطاقات لتخفيف لوم النفس، عبارات مطمئنة للأبناء، وشبكة دعم خاصة بكِ.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('single_mother')}
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#355C4A] hover:bg-[#2A4A3B] text-white text-xs font-bold transition-colors shrink-0 flex items-center justify-center gap-2 whitespace-nowrap"
+              >
+                <Heart className="w-4 h-4" />
+                <span>افتحي مساحتكِ الآن</span>
+              </button>
+            </section>
+
+            {/* Other Connected Apps Card */}
+            <section className="bg-[#FDFBF7] dark:bg-[#1B2420] rounded-3xl p-5 sm:p-6 border border-[#E8DDCC] dark:border-[#2C3A33] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-[#E7F0EA] dark:bg-[#1E3329] text-[#355C4A] dark:text-[#A5C3B0] flex items-center justify-center shrink-0">
+                  <Laptop className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-extrabold text-[#26332D] dark:text-white">
+                    تطبيقاتي الأخرى (حسابات جوجل المتعددة)
+                  </h3>
+                  <p className="text-xs text-[#54635C] dark:text-[#9BB0A5] leading-relaxed">
+                    اربطي وعايني تطبيقيكِ الآخرين (الألعاب النفسية و Single Mother) بحساباتك الأخرى في مكان واحد.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('other_apps')}
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#355C4A] hover:bg-[#2A4A3B] text-white text-xs font-bold transition-colors shrink-0 flex items-center justify-center gap-2 whitespace-nowrap"
+              >
+                <Laptop className="w-4 h-4" />
+                <span>إدارة تطبيقاتي</span>
               </button>
             </section>
 
@@ -1704,7 +1829,29 @@ export default function App() {
 
         {/* SCREEN: BRAIN GAMES & PUZZLES ("ألعاب الذكاء") */}
         {activeTab === 'games' && (
-          <BrainGamesHub onOpenRelaxation={() => setActiveTab('relaxation')} />
+          <BrainGamesHub
+            onSaveReflectionNote={handleAddNoteText}
+            onOpenRelaxation={() => setActiveTab('relaxation')}
+          />
+        )}
+
+        {/* SCREEN: SINGLE MOTHER HUB ("ركن الأم بمفردها") */}
+        {activeTab === 'single_mother' && (
+          <SingleMotherHub
+            onSaveReflectionNote={handleAddNoteText}
+            onOpenBreathe={() => setActiveTab('relaxation')}
+          />
+        )}
+
+        {/* SCREEN: OTHER APPS HUB ("تطبيقاتي الأخرى") */}
+        {activeTab === 'other_apps' && (
+          <OtherAppsHub
+            externalApps={data.externalApps}
+            onSaveApp={handleSaveExternalApp}
+            onDeleteApp={handleDeleteExternalApp}
+            onOpenBuiltInPsychGames={() => setActiveTab('games')}
+            onOpenSingleMotherSpace={() => setActiveTab('single_mother')}
+          />
         )}
 
         {/* SCREEN 10: PROFILE ("حسابي") */}
@@ -1790,6 +1937,7 @@ export default function App() {
             onTrackShare={() => trackCampaignFunnelEvent('share_clicked')}
           />
         )}
+        </Suspense>
       </main>
 
       {/* QUIET FOOTER */}
@@ -2052,12 +2200,14 @@ export default function App() {
       {showCompanionModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="max-w-2xl w-full">
-            <PsychologicalCompanion
-              onClose={() => setShowCompanionModal(false)}
-              emergencyHotline={publicConfig.emergencyHotline}
-              initialEgoState={companionInitialEgo}
-              initialPrompt={companionInitialPrompt}
-            />
+            <Suspense fallback={<SectionLoadingFallback />}>
+              <PsychologicalCompanion
+                onClose={() => setShowCompanionModal(false)}
+                emergencyHotline={publicConfig.emergencyHotline}
+                initialEgoState={companionInitialEgo}
+                initialPrompt={companionInitialPrompt}
+              />
+            </Suspense>
           </div>
         </div>
       )}

@@ -581,7 +581,12 @@ export const ContentLibraryView: React.FC<ContentLibraryViewProps> = ({
       {exploreMode === 'tools' && <WellnessTools onSaveNote={onSaveToolNote} />}
 
       {/* Mode 4: Brain Games & Mindful Puzzles */}
-      {exploreMode === 'games' && <BrainGamesHub onOpenRelaxation={onOpenBreathe} />}
+      {exploreMode === 'games' && (
+        <BrainGamesHub
+          onSaveReflectionNote={onSaveToolNote}
+          onOpenRelaxation={onOpenBreathe}
+        />
+      )}
 
       {/* Mode 1 & 2: Content Library & Favorites */}
       {exploreMode !== 'tools' && exploreMode !== 'games' && (

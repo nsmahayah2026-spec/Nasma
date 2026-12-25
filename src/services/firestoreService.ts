@@ -41,6 +41,7 @@ import {
   BOOTSTRAP_SUPER_ADMIN_EMAIL,
   db,
   handleFirestoreError,
+  isFirestoreUnavailableError,
   OperationType,
 } from '../firebase';
 import { getLocalDateKey } from '../utils/moodHelpers';
@@ -426,7 +427,9 @@ export async function seedLocalDataToCloudIfEmpty(
   localData: UserData
 ): Promise<boolean> {
   try {
-    const checkinsSnap = await getDocs(collection(db, 'users', uid, 'checkins'));
+    const checkinsSnap = await getDocs(
+      query(collection(db, 'users', uid, 'checkins'), limit(1))
+    );
     if (!checkinsSnap.empty) {
       return false;
     }
@@ -462,7 +465,7 @@ export function subscribeUserCloudData(
   const checkinsPath = `users/${uid}/checkins`;
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'checkins'), orderBy('date', 'desc')),
+      query(collection(db, 'users', uid, 'checkins'), orderBy('date', 'desc'), limit(120)),
       (snap) => {
         const items: Checkin[] = snap.docs.map((d) => {
           const raw = d.data();
@@ -480,14 +483,20 @@ export function subscribeUserCloudData(
         });
         onPatch({ checkins: items });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, checkinsPath)
+      (err) => {
+        if (isFirestoreUnavailableError(err)) {
+          console.warn('Firestore temporarily unavailable for checkins.');
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, checkinsPath);
+      }
     )
   );
 
   const notesPath = `users/${uid}/notes`;
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'notes'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'users', uid, 'notes'), orderBy('createdAt', 'desc'), limit(150)),
       (snap) => {
         const items: Note[] = snap.docs.map((d) => {
           const raw = d.data();
@@ -502,14 +511,20 @@ export function subscribeUserCloudData(
         });
         onPatch({ notes: items });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, notesPath)
+      (err) => {
+        if (isFirestoreUnavailableError(err)) {
+          console.warn('Firestore temporarily unavailable for notes.');
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, notesPath);
+      }
     )
   );
 
   const assessmentsPath = `users/${uid}/assessments`;
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'assessments'), orderBy('createdAt', 'desc')),
+      query(collection(db, 'users', uid, 'assessments'), orderBy('createdAt', 'desc'), limit(50)),
       (snap) => {
         const items: Assessment[] = snap.docs.map((d) => {
           const raw = d.data();
@@ -532,26 +547,38 @@ export function subscribeUserCloudData(
         });
         onPatch({ assessments: items });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, assessmentsPath)
+      (err) => {
+        if (isFirestoreUnavailableError(err)) {
+          console.warn('Firestore temporarily unavailable for assessments.');
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, assessmentsPath);
+      }
     )
   );
 
   const favPath = `users/${uid}/favorites`;
   unsubs.push(
     onSnapshot(
-      collection(db, 'users', uid, 'favorites'),
+      query(collection(db, 'users', uid, 'favorites'), limit(100)),
       (snap) => {
         const favIds = snap.docs.map((d) => String(d.data().contentId || d.id));
         onPatch({ favorites: favIds });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, favPath)
+      (err) => {
+        if (isFirestoreUnavailableError(err)) {
+          console.warn('Firestore temporarily unavailable for favorites.');
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, favPath);
+      }
     )
   );
 
   const safetyPath = `users/${uid}/safety_plans`;
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', uid, 'safety_plans'), orderBy('updatedAt', 'desc')),
+      query(collection(db, 'users', uid, 'safety_plans'), orderBy('updatedAt', 'desc'), limit(20)),
       (snap) => {
         const plans: InnerSafetySummary[] = snap.docs.map((d) => {
           const raw = d.data();
@@ -573,14 +600,20 @@ export function subscribeUserCloudData(
         });
         onPatch({ innerSafetySummaries: plans });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, safetyPath)
+      (err) => {
+        if (isFirestoreUnavailableError(err)) {
+          console.warn('Firestore temporarily unavailable for safety plans.');
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, safetyPath);
+      }
     )
   );
 
   const reqPath = 'support_requests';
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'support_requests'), where('userId', '==', uid)),
+      query(collection(db, 'support_requests'), where('userId', '==', uid), limit(30)),
       async (snap) => {
         const reqs: SupportRequest[] = await Promise.all(
           snap.docs.map(async (d) => {
@@ -590,7 +623,8 @@ export function subscribeUserCloudData(
               const msgSnap = await getDocs(
                 query(
                   collection(db, 'support_requests', d.id, 'messages'),
-                  orderBy('createdAt', 'asc')
+                  orderBy('createdAt', 'asc'),
+                  limit(100)
                 )
               );
               msgs = msgSnap.docs.map((m) => {
@@ -606,11 +640,13 @@ export function subscribeUserCloudData(
                 };
               });
             } catch (err) {
-              handleFirestoreError(
-                err,
-                OperationType.LIST,
-                `support_requests/${d.id}/messages`
-              );
+              if (!isFirestoreUnavailableError(err)) {
+                handleFirestoreError(
+                  err,
+                  OperationType.LIST,
+                  `support_requests/${d.id}/messages`
+                );
+              }
             }
             return {
               id: String(raw.id || d.id),
@@ -636,7 +672,13 @@ export function subscribeUserCloudData(
         reqs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         onPatch({ supportRequests: reqs });
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, reqPath)
+      (err) => {
+        if (isFirestoreUnavailableError(err)) {
+          console.warn('Firestore temporarily unavailable for support requests.');
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, reqPath);
+      }
     )
   );
 
@@ -665,6 +707,10 @@ function mapContentDoc(id: string, raw: Record<string, unknown>): ContentItem {
     createdByUid: raw.createdByUid ? String(raw.createdByUid) : undefined,
     reviewedByUid: raw.reviewedByUid ? String(raw.reviewedByUid) : undefined,
     publishedAt: raw.publishedAt ? String(raw.publishedAt) : '',
+    youtubeId:
+      typeof raw.youtubeId === 'string' && /^[a-zA-Z0-9_-]{6,20}$/.test(raw.youtubeId.trim())
+        ? raw.youtubeId.trim()
+        : undefined,
     updatedAt: toIsoString(raw.updatedAt),
     exerciseSteps: Array.isArray(raw.exerciseSteps)
       ? raw.exerciseSteps.map(String)
@@ -680,13 +726,17 @@ export function subscribePublishedContent(
 ): () => void {
   const path = 'content_items';
   return onSnapshot(
-    query(collection(db, 'content_items'), where('reviewStatus', '==', 'published')),
+    query(
+      collection(db, 'content_items'),
+      where('reviewStatus', '==', 'published'),
+      limit(100)
+    ),
     (snap) => {
       const items = snap.docs.map((d) => mapContentDoc(d.id, d.data()));
       onItems(items);
     },
     (err) => {
-      if ((err as { code?: string })?.code === 'unavailable') {
+      if (isFirestoreUnavailableError(err)) {
         console.warn('Firestore temporarily unavailable for public content; using baseline catalog.');
         return;
       }
@@ -700,12 +750,18 @@ export function subscribeAllContentForStaff(
 ): () => void {
   const path = 'content_items';
   return onSnapshot(
-    query(collection(db, 'content_items'), orderBy('updatedAt', 'desc')),
+    query(collection(db, 'content_items'), orderBy('updatedAt', 'desc'), limit(100)),
     (snap) => {
       const items = snap.docs.map((d) => mapContentDoc(d.id, d.data()));
       onItems(items);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path)
+    (err) => {
+      if (isFirestoreUnavailableError(err)) {
+        console.warn('Firestore temporarily unavailable for staff content.');
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
   );
 }
 
@@ -734,6 +790,9 @@ export async function createContentItemCloud(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (item.youtubeId && /^[a-zA-Z0-9_-]{6,20}$/.test(item.youtubeId.trim())) {
+    payload.youtubeId = item.youtubeId.trim();
+  }
   if (item.exerciseSteps && item.exerciseSteps.length > 0) {
     payload.exerciseSteps = item.exerciseSteps.slice(0, 15).map((s) => clampStr(s, 300));
   }
@@ -824,6 +883,9 @@ export async function seedBaselineCatalogToFirestore(
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (item.youtubeId && /^[a-zA-Z0-9_-]{6,20}$/.test(item.youtubeId.trim())) {
+        payload.youtubeId = item.youtubeId.trim();
+      }
       if (item.exerciseSteps && item.exerciseSteps.length > 0) {
         payload.exerciseSteps = item.exerciseSteps.slice(0, 15).map((s) => clampStr(s, 300));
       }
@@ -846,7 +908,7 @@ export function subscribeAllSupportRequestsForStaff(
 ): () => void {
   const path = 'support_requests';
   return onSnapshot(
-    query(collection(db, 'support_requests'), orderBy('updatedAt', 'desc')),
+    query(collection(db, 'support_requests'), orderBy('updatedAt', 'desc'), limit(80)),
     async (snap) => {
       const list: SupportRequest[] = await Promise.all(
         snap.docs.map(async (d) => {
@@ -856,7 +918,8 @@ export function subscribeAllSupportRequestsForStaff(
             const msgSnap = await getDocs(
               query(
                 collection(db, 'support_requests', d.id, 'messages'),
-                orderBy('createdAt', 'asc')
+                orderBy('createdAt', 'asc'),
+                limit(100)
               )
             );
             msgs = msgSnap.docs.map((m) => {
@@ -872,7 +935,9 @@ export function subscribeAllSupportRequestsForStaff(
               };
             });
           } catch (err) {
-            handleFirestoreError(err, OperationType.LIST, `support_requests/${d.id}/messages`);
+            if (!isFirestoreUnavailableError(err)) {
+              handleFirestoreError(err, OperationType.LIST, `support_requests/${d.id}/messages`);
+            }
           }
           return {
             id: String(raw.id || d.id),
@@ -895,7 +960,13 @@ export function subscribeAllSupportRequestsForStaff(
       );
       onRequests(list);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path)
+    (err) => {
+      if (isFirestoreUnavailableError(err)) {
+        console.warn('Firestore temporarily unavailable for staff support requests.');
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
   );
 }
 
@@ -904,7 +975,7 @@ export function subscribeStaffRoles(
 ): () => void {
   const path = 'staff_roles';
   return onSnapshot(
-    query(collection(db, 'staff_roles'), orderBy('updatedAt', 'desc')),
+    query(collection(db, 'staff_roles'), orderBy('updatedAt', 'desc'), limit(100)),
     (snap) => {
       const roles: StaffRoleRecord[] = snap.docs.map((d) => {
         const raw = d.data();
@@ -921,7 +992,13 @@ export function subscribeStaffRoles(
       });
       onRoles(roles);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path)
+    (err) => {
+      if (isFirestoreUnavailableError(err)) {
+        console.warn('Firestore temporarily unavailable for staff roles.');
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
   );
 }
 
@@ -1008,9 +1085,9 @@ export function subscribeAuditLogs(
 ): () => void {
   const path = 'audit_logs';
   return onSnapshot(
-    query(collection(db, 'audit_logs'), orderBy('createdAt', 'desc')),
+    query(collection(db, 'audit_logs'), orderBy('createdAt', 'desc'), limit(80)),
     (snap) => {
-      const logs: AuditLogEntry[] = snap.docs.slice(0, 80).map((d) => {
+      const logs: AuditLogEntry[] = snap.docs.map((d) => {
         const raw = d.data();
         return {
           id: String(raw.id || d.id),
@@ -1026,7 +1103,13 @@ export function subscribeAuditLogs(
       });
       onLogs(logs);
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, path)
+    (err) => {
+      if (isFirestoreUnavailableError(err)) {
+        console.warn('Firestore temporarily unavailable for audit logs.');
+        return;
+      }
+      handleFirestoreError(err, OperationType.LIST, path);
+    }
   );
 }
 
@@ -1088,7 +1171,7 @@ export function subscribePublicAppConfig(
       });
     },
     (err) => {
-      if ((err as { code?: string })?.code === 'unavailable') {
+      if (isFirestoreUnavailableError(err)) {
         console.warn('Firestore temporarily unavailable for public config; using defaults.');
         onConfig(DEFAULT_PUBLIC_CONFIG);
         return;
@@ -1158,7 +1241,13 @@ export function subscribeLaunchReadiness(
         updatedAt: toIsoString(raw.updatedAt),
       });
     },
-    (err) => handleFirestoreError(err, OperationType.GET, path)
+    (err) => {
+      if (isFirestoreUnavailableError(err)) {
+        console.warn('Firestore temporarily unavailable for launch readiness.');
+        return;
+      }
+      handleFirestoreError(err, OperationType.GET, path);
+    }
   );
 }
 
@@ -1237,7 +1326,7 @@ export function subscribeCampaignEventsForStaff(
       onEvents(events);
     },
     (err) => {
-      if ((err as { code?: string })?.code === 'unavailable') {
+      if (isFirestoreUnavailableError(err)) {
         console.warn('Firestore temporarily unavailable for campaign events.');
         return;
       }

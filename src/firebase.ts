@@ -8,28 +8,27 @@ import {
 } from 'firebase/auth';
 import {
   doc,
-  Firestore,
   getDocFromServer,
   getFirestore,
-  initializeFirestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-let dbInstance: Firestore;
-try {
-  dbInstance = initializeFirestore(
-    app,
-    { experimentalForceLongPolling: true },
-    firebaseConfig.firestoreDatabaseId
-  );
-} catch {
-  dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-}
-export const db = dbInstance;
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 export const BOOTSTRAP_SUPER_ADMIN_EMAIL = 's.samah.ees@gmail.com';
+
+export function isFirestoreUnavailableError(error: unknown): boolean {
+  const code = (error as { code?: string })?.code;
+  if (code === 'unavailable') return true;
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    msg.includes('the client is offline') ||
+    msg.includes('Could not reach Cloud Firestore backend') ||
+    msg.includes('[code=unavailable]')
+  );
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -84,6 +83,9 @@ export function handleFirestoreError(
 }
 
 async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
